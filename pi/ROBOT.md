@@ -2,7 +2,7 @@
 
 The motors are driven by an **Arduino Uno** with a **CNC Shield V3** and **DRV8825** drivers, running **GRBL 1.1**. GRBL is the standard firmware for this board: it turns G-code into motor steps, moves both axes together in straight lines with smooth acceleration, and runs the pump with a PWM output.
 
-The Raspberry Pi does everything else. `pi/robot_grbl.py` sends the G-code over USB.
+The Raspberry Pi does everything else. `pi/robot_grbl.py` sends the G-code over USB. [docs/robot-workflow.pdf](../docs/robot-workflow.pdf) explains the whole flow, from a design to G-code to motor steps.
 
 ```
 Raspberry Pi                                     Arduino Uno + CNC Shield V3 (GRBL)
@@ -42,30 +42,43 @@ If your pump is driven by a stepper motor rather than a DC motor, this part is d
 
 ## 2. Put GRBL on the Uno
 
-On the ThinkPad (or any computer with the Arduino IDE, from arduino.cc):
+Done once, on the Pi over SSH. The Uno only needs its USB cable to the Pi; the shield's 12–24 V power can stay off. The same steps, with troubleshooting, are on the last page of [docs/robot-workflow.pdf](../docs/robot-workflow.pdf).
 
-1. Download GRBL from github.com/gnea/grbl: **Code → Download ZIP**, then unzip it.
-2. Copy the folder `grbl` from inside `grbl-master` into `~/Arduino/libraries/`. Copy that inner folder, not `grbl-master`.
-3. Open the Arduino IDE. **File → Examples → grbl → grblUpload**. Choose the board **Arduino Uno** and its port, then click **Upload**.
-4. Open the **Serial Monitor** at **115200** baud. It should print `Grbl 1.1h ['$' for help]`.
+```bash
+sudo apt install -y gcc-avr avr-libc avrdude make python3-serial
+```
+
+```bash
+cd ~ && git clone --depth 1 https://github.com/gnea/grbl.git
+```
+
+```bash
+cd ~/grbl && make
+```
+
+`make` builds `grbl.hex` (about 29.7 KB, which fits in the Uno's 32 KB). Find the Uno's port: `/dev/ttyACM0` on a genuine Uno, often `/dev/ttyUSB0` on a clone.
+
+```bash
+ls /dev/ttyACM* /dev/ttyUSB*
+```
+
+```bash
+avrdude -p atmega328p -c arduino -P /dev/ttyACM0 -b 115200 -D -U flash:w:grbl.hex:i
+```
+
+It should end with `avrdude done. Thank you.`. If it says `not in sync` or `programmer is not responding`, the Uno probably has the older bootloader that many clones use: run it again with `-b 57600`.
+
+**Alternative, from a laptop with the Arduino IDE:** download GRBL (github.com/gnea/grbl → Code → Download ZIP) and unzip it. Copy the inner `grbl` folder (not `grbl-master`) into `~/Arduino/libraries/`. Then **File → Examples → grbl → grblUpload**, board **Arduino Uno**, **Upload**.
 
 ## 3. Connect it to the Pi
 
 Plug the Uno into a USB port on the Pi, then on the Pi:
 
 ```bash
-ls /dev/ttyACM*
-```
-
-It should show `/dev/ttyACM0`.
-
-```bash
-sudo apt install -y python3-serial
-```
-
-```bash
 python3 pi/robot_grbl.py check
 ```
+
+Add `--port /dev/ttyUSB0` before `check` if your Uno showed up as `ttyUSB0`.
 
 `check` prints GRBL's version and settings, and tells you which settings to change. If it says "permission denied", add yourself to the group that may use USB serial ports, then log out and back in:
 

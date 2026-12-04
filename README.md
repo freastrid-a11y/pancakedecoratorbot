@@ -91,7 +91,7 @@ The server only uses the Python standard library itself, and sends CORS headers 
 
 ### Motors and pump
 
-The robot's motors and peristaltic pump run on an Arduino Uno with a CNC Shield V3 and GRBL. The Pi drives them with `pi/robot_grbl.py`. Wiring, GRBL settings and first runs: [pi/ROBOT.md](pi/ROBOT.md).
+The robot's motors and peristaltic pump run on an Arduino Uno with a CNC Shield V3 and GRBL. The Pi drives them with `pi/robot_grbl.py`. Wiring, GRBL settings and first runs: [pi/ROBOT.md](pi/ROBOT.md). How it all fits together, from a design to G-code to motor steps: [docs/robot-workflow.pdf](docs/robot-workflow.pdf).
 
 ### Testing without a Pi
 
