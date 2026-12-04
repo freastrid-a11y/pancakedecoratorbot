@@ -116,7 +116,7 @@ python3 pi/ilc/robot_loop.py calibrate
 
 This saves `pi/ilc/calibration.json`. If it can't find 5 dots, check the photo at `http://raspberrypi.local:8000/api/snapshot.jpg`.
 
-**2. In the robot's code**, wrap each pancake in `RobotLoop.pancake`:
+**2. In the robot's code**, wrap each pancake in `RobotLoop.pancake`. For this robot (Arduino + GRBL), `pi/robot_grbl.py` already provides the `draw` function, and `python3 pi/robot_grbl.py pancake heart` runs one pancake: see [pi/ROBOT.md](../ROBOT.md). The general shape:
 
 ```python
 import sys; sys.path.insert(0, "pi")

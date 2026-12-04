@@ -1,0 +1,191 @@
+# The robot's motors and pump
+
+The motors are driven by an **Arduino Uno** with a **CNC Shield V3** and **DRV8825** drivers, running **GRBL 1.1**. GRBL is the standard firmware for this board: it turns G-code into motor steps, moves both axes together in straight lines with smooth acceleration, and runs the pump with a PWM output.
+
+The Raspberry Pi does everything else. `pi/robot_grbl.py` sends the G-code over USB. [docs/robot-workflow.pdf](../docs/robot-workflow.pdf) explains the whole flow, from a design to G-code to motor steps.
+
+```
+Raspberry Pi                                     Arduino Uno + CNC Shield V3 (GRBL)
+ designs.py: path in mm, a point every 2 mm        X slot ─ X motor 1 ┐ belt, both move together
+ ILC: pump setting at each point       ── USB ──►  A slot ─ X motor 2 ┘ (A clones X)
+ camera server, display                            Y slot ─ Y motor
+ robot_grbl.py: sends one G-code line per point    D11 (Z+/Z- pins) ─ MOSFET module ─ peristaltic pump
+```
+
+Each 2 mm piece of the path is one line, for example `G1 X12.400 Y-3.100 F1200 S640`: move to that point at 20 mm/s with the pump at 64%. The ILC learns the `S` number (or the `F` number) for each piece.
+
+## 1. Wiring
+
+> **Always turn the 12–24 V power off before plugging or unplugging a motor or a driver.** A DRV8825 is destroyed if a motor is disconnected while it's powered.
+
+**Drivers**
+- Put the DRV8825s in the **X**, **Y** and **A** slots. The Z slot stays empty.
+- Each driver's **EN** pin goes to the shield's **EN** pin. The DRV8825's small adjusting screw ends up on the opposite side from an A4988's, so check the labels rather than copying a photo of a different driver. A driver put in backwards burns out.
+- Stick the heat sinks on.
+
+**Microstepping:** three jumpers (M0, M1, M2) under each driver. All three on gives 1/32 steps, which is smooth and quiet. Use the same setting on every driver.
+
+**The second X motor (A slot):** the shield has jumpers next to the A slot that choose which axis A copies. Set both of them (STEP and DIR) to **X**. Check the labels printed on your board. Both X motors then always get exactly the same steps.
+- If the two X motors turn in opposite directions and fight each other, turn the power off and swap the two wires of **one coil** on **one** of the motors. The two wires of a coil are the pair that makes the shaft hard to turn when you touch their ends together.
+
+**Motor current:** set each driver's current limit before running the motors for long. Measure the voltage between the adjusting screw and GND with the power on. Current limit = 2 × that voltage, so 0.5 V gives 1.0 A. Set it to about 70% of the motor's rated current: for a 1.5 A NEMA 17, about 0.5 V.
+
+**Power:** 12–24 V into the shield's blue screw terminal (check + and −). The Uno itself gets its power from the Pi's USB cable.
+
+**The pump:** the peristaltic pump's motor can't run straight off an Arduino pin, so it needs a **MOSFET module**.
+- Choose a module that switches fully at 5 V, for example one with a D4184/AOD4184 or IRLZ44N MOSFET. The common IRF520 modules only half switch on at 5 V.
+- Module signal pin → the shield's **Z+** (or Z−) endstop pin. In GRBL 1.1 that pin is D11, the pump PWM output. Module GND → the shield's GND.
+- Pump + and − → the module's output, with the pump's own power supply (often 12 V) on the module's input.
+- If the module has no flyback diode, put one (1N4007, stripe towards +) across the pump's terminals.
+
+If your pump is driven by a stepper motor rather than a DC motor, this part is different; ask before wiring it.
+
+## 2. Put GRBL on the Uno
+
+Done once, on the Pi over SSH. The Uno only needs its USB cable to the Pi; the shield's 12–24 V power can stay off. The same steps, with troubleshooting, are on the last page of [docs/robot-workflow.pdf](../docs/robot-workflow.pdf).
+
+```bash
+sudo apt install -y gcc-avr avr-libc avrdude make python3-serial
+```
+
+```bash
+cd ~ && git clone --depth 1 https://github.com/gnea/grbl.git
+```
+
+```bash
+cd ~/grbl && make
+```
+
+`make` builds `grbl.hex` (about 29.7 KB, which fits in the Uno's 32 KB). Find the Uno's port: `/dev/ttyACM0` on a genuine Uno, often `/dev/ttyUSB0` on a clone.
+
+```bash
+ls /dev/ttyACM* /dev/ttyUSB*
+```
+
+```bash
+avrdude -p atmega328p -c arduino -P /dev/ttyACM0 -b 115200 -D -U flash:w:grbl.hex:i
+```
+
+It should end with `avrdude done. Thank you.`. If it says `not in sync` or `programmer is not responding`, the Uno probably has the older bootloader that many clones use: run it again with `-b 57600`.
+
+**Alternative, from a laptop with the Arduino IDE:** download GRBL (github.com/gnea/grbl → Code → Download ZIP) and unzip it. Copy the inner `grbl` folder (not `grbl-master`) into `~/Arduino/libraries/`. Then **File → Examples → grbl → grblUpload**, board **Arduino Uno**, **Upload**.
+
+## 3. Connect it to the Pi
+
+Plug the Uno into a USB port on the Pi, then on the Pi:
+
+```bash
+python3 pi/robot_grbl.py check
+```
+
+Add `--port /dev/ttyUSB0` before `check` if your Uno showed up as `ttyUSB0`.
+
+`check` prints GRBL's version and settings, and tells you which settings to change. If it says "permission denied", add yourself to the group that may use USB serial ports, then log out and back in:
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+## 4. GRBL settings
+
+Send each setting with `python3 pi/robot_grbl.py send '$32=1'`. Use single quotes, or the shell eats the `$`. GRBL saves the settings on the Uno, so this is done once.
+
+| Setting | Value | Why |
+|---|---|---|
+| `$32` | `1` | **Laser mode. Required.** Without it, GRBL stops for a moment at every pump change, which leaves blobs along the line. It also turns the pump off during travel moves. |
+| `$30` | `1000` | Pump setting 100% = S1000 |
+| `$31` | `0` | Pump setting 0% = S0 |
+| `$1` | `255` | Keep the motors powered, so the gantry can't be pushed out of place between pancakes |
+| `$100`, `$101` | steps per mm for X and Y | GT2 belt on a 20-tooth pulley: **160** at 1/32 microstepping, **80** at 1/16. Then measure (below). |
+| `$110`, `$111` | `3000` | Top speed, mm per minute (50 mm/s) |
+| `$120`, `$121` | `300` | Acceleration, mm/s². Lower it if the motors skip or the gantry shakes. |
+| `$3` | `0`, `1`, `2` or `3` | Reverses X (1), Y (2) or both (3). See "Directions" below. |
+
+**Measure steps per mm.** Put a pen mark at the nozzle's position, then:
+
+```bash
+python3 pi/robot_grbl.py jog 100 0
+```
+
+Measure how far it actually moved, then set `$100` = current value × 100 ÷ measured distance. Do the same for Y with `jog 0 100` and `$101`.
+
+**Directions.** The designs use mm from the pancake centre, with **+x to the right and +y towards the bottom of the camera image**. Check with the camera's live view open:
+- `jog 20 0` should move the nozzle right in the picture. If it goes left, reverse X with `$3`.
+- `jog 0 20` should move it down in the picture. If it goes up, reverse Y with `$3`.
+
+If the directions are wrong, the camera calibration fails with "could not match the dots".
+
+## 5. First runs
+
+There are no endstop switches, so **the nozzle's position when a command starts is the pancake centre**. Every drawing command returns there at the end. Don't move the gantry by hand between runs.
+
+1. Line up the nozzle over the centre of where the pancake will be. Jog in steps (mm), for example `jog -5 0`:
+
+   ```bash
+   python3 pi/robot_grbl.py jog 10 0
+   ```
+
+2. Fill the pump's tube with syrup (runs the pump for 5 seconds):
+
+   ```bash
+   python3 pi/robot_grbl.py pump 5
+   ```
+
+3. Draw a 60 mm square **without syrup**. Check that the X motors move together, the corners are square, and it returns to the start:
+
+   ```bash
+   python3 pi/robot_grbl.py square 60
+   ```
+
+4. Draw a heart with syrup, on paper or a pancake. Adjust `--flow` (pump 0–1) and `--speed` (mm/s) until the line is roughly 5 mm wide:
+
+   ```bash
+   python3 pi/robot_grbl.py draw heart --flow 0.75 --speed 20
+   ```
+
+5. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
+
+   ```bash
+   python3 pi/robot_grbl.py dots
+   ```
+
+   ```bash
+   python3 pi/ilc/robot_loop.py calibrate
+   ```
+
+6. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 4:
+
+   ```bash
+   python3 pi/robot_grbl.py pancake heart --flow 0.75
+   ```
+
+   ```bash
+   python3 pi/ilc/robot_loop.py status
+   ```
+
+Add `-v` before the command (`python3 pi/robot_grbl.py -v draw heart`) to see every G-code line as it's sent. If GRBL reports an **ALARM**, fix the cause, then unlock it with `python3 pi/robot_grbl.py send '$X'`.
+
+## In Python
+
+```python
+import sys; sys.path.insert(0, "pi")
+from robot_grbl import Grbl, Robot, RobotConfig
+from ilc import ILCSettings
+from ilc.robot_loop import RobotLoop
+
+robot = Robot(Grbl("/dev/ttyACM0"), RobotConfig(speed=20))   # here = the pancake centre
+loop = RobotLoop(ILCSettings(control="flow", nominal=0.75))
+for _ in range(5):
+    input("Put a new pancake down and press Enter ")
+    print(loop.pancake("heart", robot.draw)["stats"])
+```
+
+Keeping one program running like this also avoids a small delay: opening the USB connection restarts the Uno, which takes about 2 seconds.
+
+## Testing without the Arduino
+
+```bash
+python3 tests/test_robot_grbl.py
+```
+
+This checks the G-code against a fake GRBL: the path, the pump setting at every point, speed mode, the calibration dots, and errors.

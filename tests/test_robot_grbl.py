@@ -1,0 +1,162 @@
+"""Tests for pi/robot_grbl.py against a fake GRBL (no Arduino needed). Needs numpy.
+
+    python tests/test_robot_grbl.py
+"""
+import pathlib
+import re
+import sys
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "pi"))
+from robot_grbl import Grbl, GrblError, Robot, RobotConfig, check_settings   # noqa: E402
+from ilc import get_design, CALIBRATION_DOTS                                   # noqa: E402
+
+GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000}
+
+
+class FakeGrbl:
+    """Answers like GRBL 1.1 and keeps track of where the nozzle went and when the pump ran."""
+
+    def __init__(self, settings=GOOD, reject=None):
+        self.settings = dict(settings)
+        self.reject = reject
+        self.out = [b"\r\n", b"Grbl 1.1h ['$' for help]\r\n"]
+        self.lines = []
+        self.pos = np.zeros(2)
+        self.offset = np.zeros(2)
+        self.pump = 0                 # S while M3 is on, else 0
+        self.s = 0
+        self.m3 = False
+        self.drawn = []               # (from, to, S, F) for every G1
+        self.buf = b""
+
+    def write(self, data):
+        if data == b"?":
+            self.out.append(f"<Idle|MPos:{self.pos[0]:.3f},{self.pos[1]:.3f},0.000|FS:0,0>\r\n".encode())
+            return
+        self.buf += data
+        while b"\n" in self.buf:
+            line, self.buf = self.buf.split(b"\n", 1)
+            line = line.decode().strip()
+            if not line:
+                self.out.append(b"ok\r\n")
+                continue
+            self.lines.append(line)
+            self.out.extend(r.encode() + b"\r\n" for r in self.handle(line))
+
+    def handle(self, line):
+        if self.reject and self.reject in line:
+            return ["error:20"]
+        if line == "$$":
+            return [f"${k}={v:g}" for k, v in sorted(self.settings.items())] + ["ok"]
+        w = dict(re.findall(r"([A-Z])([-\d.]+)", line.replace("$J=", "")))
+        if line.startswith("G92"):
+            self.offset = self.pos.copy()
+        if "S" in w:
+            self.s = int(float(w["S"]))
+        if line.startswith("M3"):
+            self.m3 = True
+        if line.startswith("M5"):
+            self.m3 = False
+        if line.startswith(("G0", "G1", "$J")) and ("X" in w or "Y" in w):
+            new = self.pos.copy() if line.startswith("$J") else self.offset.copy()
+            if line.startswith("$J"):
+                new += [float(w.get("X", 0)), float(w.get("Y", 0))]
+            else:
+                new += [float(w.get("X", self.pos[0] - self.offset[0])), float(w.get("Y", self.pos[1] - self.offset[1]))]
+            if line.startswith("G1"):
+                self.drawn.append((self.pos - self.offset, new - self.offset, self.s if self.m3 else 0, float(w["F"])))
+            self.pos = new
+        return ["ok"]
+
+    def readline(self):
+        return self.out.pop(0) if self.out else b""
+
+    def reset_input_buffer(self):
+        self.out.clear()
+
+
+def check(cond, msg):
+    assert cond, msg
+    print("ok ", msg)
+
+
+# --- connecting and settings
+fake = FakeGrbl()
+g = Grbl(ser=fake, timeout=1)
+check(g.version.startswith("Grbl 1.1"), f"connects and reads the version ({g.version})")
+check(g.settings() == {k: float(v) for k, v in GOOD.items()}, "reads the settings")
+check(check_settings(g.settings()) == [], "good settings give no warnings")
+bad = check_settings({1: 25, 30: 1000, 32: 0, 100: 250, 101: 160})
+check(len(bad) == 3 and any("$32" in w for w in bad), "warns about laser mode, $1 and default steps/mm")
+check(g.status() == "Idle", "reads the status")
+
+# --- drawing with learned pump commands
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1), RobotConfig(speed=20))
+pts = get_design("heart").resampled()
+cmds = [np.linspace(0.3, 0.9, len(p)) for p in pts]
+robot.draw(pts, cmds, control="flow")
+segs = [d for d in fake.drawn]
+check(len(segs) == sum(len(p) - 1 for p in pts), f"one G1 per 2 mm segment ({len(segs)})")
+ends = np.array([d[1] for d in segs])
+check(np.abs(ends - np.vstack([p[1:] for p in pts])).max() < 1e-3, "follows the design's points exactly")
+s_sent = np.array([d[2] for d in segs])
+s_want = np.round(np.concatenate([c[:-1] for c in cmds]) * 1000)
+check(np.array_equal(s_sent, s_want), "the pump PWM at each segment is the learned command (0..1 -> S0..1000)")
+check(all(d[3] == 1200 for d in segs), "drawing speed 20 mm/s -> F1200")
+check(not fake.m3 and np.allclose(fake.pos, 0), "pump off and back at the centre at the end")
+i_m3 = fake.lines.index(next(l for l in fake.lines if l.startswith("M3")))
+check(fake.lines[i_m3 - 1].startswith("G0") and fake.lines[i_m3 + 1].startswith("G4"),
+      "travels with G0 (pump off), then starts the pump just before moving")
+check(fake.lines[:4] == ["G21", "G90", "M5", "G92 X0 Y0"], "the start position is the pancake centre")
+
+# --- learning speed instead
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1), RobotConfig(flow=0.6))
+sp = [np.full(len(p), 15.0) for p in pts]
+sp[0][10:20] = 30.0
+robot.draw(pts, sp, control="speed")
+check({d[2] for d in fake.drawn} == {600}, "speed mode: constant pump setting")
+check(sorted({d[3] for d in fake.drawn}) == [900, 1800], "speed mode: F follows the learned speeds")
+
+# --- flipped y, dots, jog, pump
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1), RobotConfig(flip_y=True))
+robot.draw([np.array([[0, 0], [0, 10.0]])], [[0.5, 0.5]])
+check(np.allclose(fake.drawn[0][1], [0, -10]), "--flip-y mirrors y")
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1))
+robot.dots(CALIBRATION_DOTS)
+stops = [l for l in fake.lines if l.startswith("G0")]
+check(len(stops) == len(CALIBRATION_DOTS) + 1 and fake.lines.count("M5") == len(CALIBRATION_DOTS) + 1,
+      "calibration: one pumped dot at each position")
+robot.jog(5, -3)
+check(np.allclose(fake.pos, [5, -3]), "jog moves relative to where the nozzle is")
+robot.pump(2.0)
+check(fake.lines[-4:] == ["M3 S1000", "G4 P2.00", "M5", "G4 P0"], "pump runs for the given time, then stops")
+
+# --- errors
+fake = FakeGrbl(reject="G1")
+robot = Robot(Grbl(ser=fake, timeout=1))
+try:
+    robot.draw([np.array([[0, 0], [5, 0.0]])], [[0.5, 0.5]])
+    check(False, "an error from GRBL stops the drawing")
+except GrblError as e:
+    check("error:20" in str(e), "an error from GRBL stops the drawing")
+
+
+class Silent:
+    def write(self, d): pass
+    def readline(self): return b""
+    def reset_input_buffer(self): pass
+
+
+try:
+    Grbl(ser=Silent(), timeout=0.2)
+    check(False, "no Arduino gives a clear message")
+except GrblError as e:
+    check("GRBL" in str(e), "no Arduino gives a clear message")
+print("\nAll robot_grbl tests passed.")
