@@ -144,7 +144,7 @@ The browser tests use [Playwright](https://playwright.dev/python/). Set `CHROMIU
 ## Known limitations / next steps
 
 - **Tested on one real (waffle) so far**, in 8 photos: see [realphotos/FINDINGS.md](realphotos/FINDINGS.md). A close, straight-down photo works well. A tilted camera still makes the pancake look oval and the sizes off. Dark cooking spots on a well-browned pancake haven't been tried yet.
-- **The camera code hasn't run on a real Pi yet.** It was tested with a sample photo, a video file through OpenCV, and Chrome's fake webcam. Expect to adjust the camera position and the detection threshold the first time.
+- **Camera**
 - The camera is assumed to be roughly straight overhead. A tilted camera would need perspective correction.
 - The robot can learn to draw better syrup lines from the camera photos (iterative learning control). It's tested on a simulated robot so far: see [pi/ilc/README.md](pi/ilc/README.md).
 - Ideas: check topping placements with the camera, sound effects, and a bigger touch-only "kid mode" for a small screen.
