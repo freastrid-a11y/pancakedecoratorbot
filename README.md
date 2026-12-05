@@ -137,6 +137,8 @@ python tests/test_camera_ui.py       # starts the server and checks live view, T
 python tests/test_ilc.py             # the learning loop (ILC) on the simulated robot, and through the camera server
 ```
 
+To compare real photos instead, `python tests/real_photos.py <folder>` runs each one through the same detection and writes a report (see [TESTING.md](TESTING.md#comparing-several-photos-of-the-same-pancake)).
+
 The browser tests use [Playwright](https://playwright.dev/python/). Set `CHROMIUM_PATH` to use a Chrome you already have instead of Playwright's. `test_camera_ui.py` uses Chrome's built-in fake webcam, so no camera is needed. Screenshots are saved to `test-output/` (ignored by git). The browser tests print `ERRORS: []` / `[]` when there are no JavaScript errors. A font-loading error is normal if you're offline.
 
 ## Known limitations / next steps
