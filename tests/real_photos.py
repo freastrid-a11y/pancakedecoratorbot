@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the display's syrup detection on a folder of real pancake photos and write a report.
 
-    python tests/real_photos.py real/
-    python tests/real_photos.py real/ --threshold 60 --diameter 150 --notes real/notes.csv
+    python tests/real_photos.py                      # the photos in realphotos/
+    python tests/real_photos.py my-photos/ --threshold 60 --diameter 150 --notes my-photos/notes.csv
 
 Each photo goes through the same code the display uses (script.js, in a headless browser),
 with the same settings for every photo, so the photos can be compared fairly. For each photo
@@ -147,7 +147,8 @@ def parse_toppings(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("folder", help="folder of photos (.jpg, .png, .webp)")
+    p.add_argument("folder", nargs="?", default=str(OUT.parent / "realphotos"),
+                   help="folder of photos (.jpg, .png, .webp); default realphotos/")
     p.add_argument("--threshold", type=float, default=55, help="syrup detection threshold (default 55)")
     p.add_argument("--diameter", type=float, default=150, help="pancake diameter in mm (default 150)")
     p.add_argument("--gap", type=float, default=4, help="gap from syrup in mm (default 4)")
@@ -213,7 +214,7 @@ def main(argv=None):
         browser.close()
 
     ok = [r for r in results if "error" not in r]
-    med = statistics.median([r["syrup_pct"] for r in ok]) if ok else 0
+    med = round(statistics.median([r["syrup_pct"] for r in ok]), 1) if ok else 0
     for r in ok:
         r["syrup_vs_median"] = round(100 * (r["syrup_pct"] - med) / med) if med else None
     settings = {"threshold": a.threshold, "diameter_mm": a.diameter, "gap_mm": a.gap, "layout": a.layout,
