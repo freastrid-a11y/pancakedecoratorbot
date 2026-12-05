@@ -77,17 +77,21 @@ function analyze(src, W, H, T){
     if(dl){ if(mx===r) hu=60*(((g-b)/dl)%6); else if(mx===g) hu=60*((b-r)/dl+2); else hu=60*((r-g)/dl+4); if(hu<0) hu+=360; }
     if(hu>=12 && hu<=55 && s>=.22 && v>=.40){ cand[i]=1; sx+=i%w; sy+=(i/w)|0; cnt++; }
   }
-  // 2. fit a circle
-  let cx, cy, rad; const found = cnt > N*0.03;
+  // 2. keep the golden area that looks most like a pancake, then fit a circle to it.
+  //    Other golden-brown things in view (a wooden table, a hand) are separate areas, and less round and solid.
+  const keep = pancakeBlob(cand, w, h); cnt=0; sx=0; sy=0;
+  for(let i=0;i<N;i++) if(keep[i]){ sx+=i%w; sy+=(i/w)|0; cnt++; }
+  let cx, cy, rad; const found = cnt > N*0.015;
   if(found){
     cx=sx/cnt; cy=sy/cnt; rad=Math.max(w,h);
     for(let it=0; it<3; it++){
       const ds=[]; let nx=0, ny=0, nc=0;
-      for(let i=0;i<N;i++) if(cand[i]){ const x=i%w, y=(i/w)|0, dd=Math.hypot(x-cx,y-cy); if(dd<rad*1.05){ ds.push(dd); nx+=x; ny+=y; nc++; } }
+      for(let i=0;i<N;i++) if(keep[i]){ const x=i%w, y=(i/w)|0, dd=Math.hypot(x-cx,y-cy); if(dd<rad*1.05){ ds.push(dd); nx+=x; ny+=y; nc++; } }
       if(!nc) break;
       ds.sort((a,b)=>a-b); rad=ds[Math.floor(ds.length*.97)]; cx=nx/nc; cy=ny/nc;
     }
   } else { cx=w/2; cy=h/2; rad=.45*Math.min(w,h); }
+  cand.set(keep);
 
   // 3. typical pancake color (median)
   const hist=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)]; let hc=0;
@@ -101,12 +105,82 @@ function analyze(src, W, H, T){
     const dr=d[i*4]-pc[0], dg=d[i*4+1]-pc[1], db=d[i*4+2]-pc[2];
     if(Math.sqrt(2*dr*dr+4*dg*dg+3*db*db)/3 > T) mask[i]=1;
   }
+  mask = addGlare(mask, d, w, h, cx, cy, rad);             // shiny spots on the syrup are syrup too
   mask = morph(morph(mask,w,h,'erode'),w,h,'dilate');      // remove specks
   mask = dropSmall(mask, w, h, Math.max(6, .002*Math.PI*rad*rad));
+  mask = fillHoles(mask, w, h, Math.max(6, .002*Math.PI*rad*rad));
   let syrupPx=0; for(let i=0;i<N;i++) syrupPx+=mask[i];
 
   return {w,h,scale:sc,cx,cy,rad,mask,dist:chamfer(mask,w,h),found,syrupPx,
           syrupFrac: syrupPx/(Math.PI*(rad*.96)**2), pc};
+}
+// Connected areas of a mask (8-neighbours). Returns a label per pixel (0 = none) and each area's pixels.
+function areas(m,w,h){
+  const lab=new Int32Array(w*h), st=new Int32Array(w*h), out=[];
+  for(let i=0;i<w*h;i++){
+    if(!m[i]||lab[i]) continue;
+    const id=out.length+1, px=[]; let sp=0; st[sp++]=i; lab[i]=id;
+    while(sp){ const j=st[--sp]; px.push(j); const x=j%w, y=(j/w)|0;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const X=x+dx,Y=y+dy;
+        if(X<0||Y<0||X>=w||Y>=h) continue; const k=Y*w+X; if(m[k]&&!lab[k]){ lab[k]=id; st[sp++]=k; } } }
+    out.push(px);
+  }
+  return {lab, out};
+}
+// The golden area most like a pancake: big, round and solid. A table around the plate is big but
+// hollow (the plate is in the middle), so it scores low. Pieces inside the winner's circle join it.
+function pancakeBlob(cand,w,h){
+  const {out}=areas(cand,w,h), minA=Math.max(20,.003*w*h), info=[];
+  for(const px of out){
+    if(px.length<minA) continue;
+    let sx=0, sy=0; for(const j of px){ sx+=j%w; sy+=(j/w)|0; }
+    const cx=sx/px.length, cy=sy/px.length, ds=px.map(j=>Math.hypot(j%w-cx,((j/w)|0)-cy)).sort((a,b)=>a-b);
+    const r=Math.max(1,ds[Math.floor(ds.length*.97)]), fill=Math.min(1,px.length/(Math.PI*r*r));
+    info.push({px,cx,cy,r,score:px.length*fill*fill});
+  }
+  if(!info.length) return cand;
+  info.sort((a,b)=>b.score-a.score);
+  const best=info[0], keep=new Uint8Array(w*h);
+  for(const a of info) if(a===best || Math.hypot(a.cx-best.cx,a.cy-best.cy)+a.r*.5 < best.r)
+    for(const j of a.px) keep[j]=1;
+  return keep;
+}
+// Glare: grey pixels (a reflection, and its blurred edge) that touch the syrup become syrup. Only small patches,
+// so a white plate showing at the pancake's edge isn't swallowed.
+function addGlare(mask,d,w,h,cx,cy,rad){
+  const g=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    if(mask[i]) continue; const x=i%w, y=(i/w)|0; if(Math.hypot(x-cx,y-cy)>rad*.96) continue;
+    const r=d[i*4], gg=d[i*4+1], b=d[i*4+2], mx=Math.max(r,gg,b), mn=Math.min(r,gg,b);
+    if(mx>=40 && (mx-mn)/mx<.15) g[i]=1;               // grey: the highlight and its blend into the syrup
+  }
+  const {out}=areas(g,w,h), maxA=.01*Math.PI*rad*rad, o=mask.slice();
+  for(const px of out){
+    if(px.length>maxA) continue;
+    let touches=false;
+    for(const j of px){ const x=j%w, y=(j/w)|0;
+      for(let k=0;k<4&&!touches;k++){ const X=x+[1,-1,0,0][k], Y=y+[0,0,1,-1][k];
+        if(X>=0&&Y>=0&&X<w&&Y<h&&mask[Y*w+X]) touches=true; }
+      if(touches) break; }
+    if(touches) for(const j of px) o[j]=1;
+  }
+  return o;
+}
+// Tiny holes completely surrounded by syrup (leftover glare, bubbles) are filled. Bigger enclosed
+// areas, like the inside of a heart outline, are left alone.
+function fillHoles(m,w,h,maxA){
+  const inv=new Uint8Array(w*h); for(let i=0;i<w*h;i++) inv[i]=m[i]?0:1;
+  const seen=new Uint8Array(w*h), st=new Int32Array(w*h), o=m.slice();
+  for(let i=0;i<w*h;i++){
+    if(!inv[i]||seen[i]) continue;
+    const px=[]; let sp=0, edge=false; st[sp++]=i; seen[i]=1;
+    while(sp){ const j=st[--sp]; px.push(j); const x=j%w, y=(j/w)|0;
+      if(x===0||y===0||x===w-1||y===h-1) edge=true;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X=x+dx,Y=y+dy;
+        if(X<0||Y<0||X>=w||Y>=h) continue; const k=Y*w+X; if(inv[k]&&!seen[k]){ seen[k]=1; st[sp++]=k; } } }
+    if(!edge && px.length<maxA) for(const j of px) o[j]=1;
+  }
+  return o;
 }
 function morph(m,w,h,op){
   const o=new Uint8Array(w*h), er=op==='erode';

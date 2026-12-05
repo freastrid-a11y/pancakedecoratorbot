@@ -225,6 +225,33 @@ Try to cover:
 
 **Check sizes:** use **Export for the robot team** to get the JSON, and measure one or two spots on the real pancake with a ruler. `x_mm` and `y_mm` are measured from the pancake center, with +x to the right and +y down in the camera image. They should be within a few millimetres.
 
+### Comparing several photos of the same pancake
+
+Save photos from the camera as you go (on the laptop, the Pi's address may be an IP instead):
+
+```bash
+mkdir -p real
+```
+
+```bash
+curl -o real/heart-01.jpg http://raspberrypi.local:8000/api/snapshot.jpg
+```
+
+Change one thing between photos: distance, tilt, lighting. Optionally describe each one in `real/notes.csv`, one line per photo:
+
+```
+heart-01.jpg, 30 cm away, straight down, daylight
+heart-02.jpg, 45 cm away, tilted about 10 degrees, lamp only
+```
+
+Then run every photo through the display's own detection with the same settings:
+
+```bash
+python tests/real_photos.py real/ --threshold 55 --diameter 150
+```
+
+Open `test-output/real-photos/report.html`. For every photo it shows the photo, what the camera detected and the topping circles. It also has a table to compare them: pancake size in the frame, how oval the pancake looks (tilt), brightness, syrup coverage against the median of all photos, the closest a topping gets to the syrup, and syrup coverage at other thresholds. It's the same pancake every time, so the syrup coverage should be about the same in every photo. A photo that's far off is one where the conditions fooled the detection. `results.csv` has the same numbers for a spreadsheet. `--help` lists the other options (gap, layout, toppings).
+
 ---
 
 ## Troubleshooting
