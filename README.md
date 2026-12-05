@@ -97,8 +97,8 @@ The **This computer** tab uses the laptop's webcam through `getUserMedia`. Brows
 
 The display's code lives in `script.js`, in sections:
 
-1. **Find the pancake** (`analyze`): The photo is shrunk to about 260 px wide for speed. Golden-brown pixels are kept (hue 12–55°, saturation ≥ 0.22, brightness ≥ 0.40), then a circle is fitted to them. The center is their average position and the radius is the 97th-percentile distance, refined 3 times.
-2. **Find the syrup**: The program takes the median pancake color. Any pixel inside the circle whose color differs from it by more than the **threshold** counts as syrup. Because it compares colors instead of looking for "dark brown", it works for any sauce color. Small specks are then removed: one erode and dilate pass, then any blobs smaller than 0.2% of the pancake are dropped.
+1. **Find the pancake** (`analyze`): The photo is shrunk to about 260 px wide for speed. Golden-brown pixels are kept (hue 12–55°, saturation ≥ 0.22, brightness ≥ 0.40) and split into separate areas. The one that is biggest, roundest and most solid is the pancake, so a wooden table or a hand in view is ignored. A circle is fitted to it: the center is the average position and the radius is the 97th-percentile distance, refined 3 times.
+2. **Find the syrup**: The program takes the median pancake color. Any pixel inside the circle whose color differs from it by more than the **threshold** counts as syrup. Because it compares colors instead of looking for "dark brown", it works for any sauce color. Shiny glare on the syrup (small grey patches touching it) is counted as syrup. Small specks are then removed: one erode and dilate pass, then any blobs smaller than 0.2% of the pancake are dropped. Finally, tiny holes inside the syrup are filled.
 3. **Distance map** (`chamfer`): For every pixel, the program measures how far it is to the nearest syrup.
 4. **Plan spots** (`plan`):
    - Pixel size is converted to millimetres with the pancake diameter, so each topping gets its real size (blueberry 12 mm, strawberry slice 24 mm, and so on).
@@ -143,7 +143,7 @@ The browser tests use [Playwright](https://playwright.dev/python/). Set `CHROMIU
 
 ## Known limitations / next steps
 
-- **Only tested on drawn demo pancakes so far.** Real photos will need the threshold tuned. Dark cooking spots can be mistaken for syrup, and shiny glare on syrup can be missed. Use the detection view while tuning.
+- **Tested on one real (waffle) so far**, in 8 photos: see [realphotos/FINDINGS.md](realphotos/FINDINGS.md). A close, straight-down photo works well. A tilted camera still makes the pancake look oval and the sizes off. Dark cooking spots on a well-browned pancake haven't been tried yet.
 - **The camera code hasn't run on a real Pi yet.** It was tested with a sample photo, a video file through OpenCV, and Chrome's fake webcam. Expect to adjust the camera position and the detection threshold the first time.
 - The camera is assumed to be roughly straight overhead. A tilted camera would need perspective correction.
 - The robot can learn to draw better syrup lines from the camera photos (iterative learning control). It's tested on a simulated robot so far: see [pi/ilc/README.md](pi/ilc/README.md).
