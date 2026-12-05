@@ -250,7 +250,7 @@ Then run every photo through the display's own detection with the same settings:
 python tests/real_photos.py real/ --threshold 55 --diameter 150
 ```
 
-Open `test-output/real-photos/report.html`. For every photo it shows the photo, what the camera detected and the topping circles. It also has a table to compare them: pancake size in the frame, how oval the pancake looks (tilt), brightness, syrup coverage against the median of all photos, the closest a topping gets to the syrup, and syrup coverage at other thresholds. It's the same pancake every time, so the syrup coverage should be about the same in every photo. A photo that's far off is one where the conditions fooled the detection. `results.csv` has the same numbers for a spreadsheet. `--help` lists the other options (gap, layout, toppings).
+Open `test-output/real-photos/report.html`. For every photo it shows the photo, what the camera detected and the topping circles. It also has a table to compare them: pancake size in the frame, how oval the pancake looks (tilt), brightness, syrup coverage against the median of all photos, the closest a topping gets to the syrup, and syrup coverage at other thresholds. It's the same pancake every time, so the syrup coverage should be about the same in every photo. A photo that's far off is one where the conditions fooled the detection. To share it, send `report.pdf`, or `report.html` on its own: the pictures are inside both. `results.csv` has the same numbers for a spreadsheet. `--help` lists the other options (gap, layout, toppings).
 
 ---
 

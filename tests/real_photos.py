@@ -20,7 +20,8 @@ Optional notes file (CSV, one line per photo) describes the conditions in the re
     heart-01.jpg, 30 cm away, straight down, daylight
     heart-02.jpg, 50 cm away, tilted ~10 degrees, lamp only
 
-Output goes to test-output/real-photos/ (report.html, results.csv, results.json, images/).
+Output goes to test-output/real-photos/: report.html (one file, pictures included, to send as is),
+report.pdf (the same, for printing or sharing), results.csv, results.json and images/.
 """
 import argparse
 import base64
@@ -114,7 +115,7 @@ MEASURE_JS = r"""
 
 # Renders one frame of the display canvas, with or without the detection overlay.
 RENDER_JS = r"""
-({debug}) => { S.debug = debug; S.mode = 'photo'; draw(0); return cv.toDataURL('image/png'); }
+({debug}) => { S.debug = debug; S.mode = 'photo'; draw(0); return cv.toDataURL('image/jpeg', .88); }
 """
 THUMB_JS = r"""
 () => { const c = document.createElement('canvas'), k = Math.min(1, 700 / Math.max(S.srcW, S.srcH));
@@ -159,6 +160,7 @@ def main(argv=None):
     p.add_argument("--sweep", default="35,45,55,65,75,85", help="thresholds to try on every photo")
     p.add_argument("--notes", help="CSV: filename, description of the conditions")
     p.add_argument("--out", default=str(OUT / "real-photos"))
+    p.add_argument("--no-pdf", action="store_true", help="skip report.pdf")
     a = p.parse_args(argv)
 
     folder = pathlib.Path(a.folder)
@@ -170,6 +172,8 @@ def main(argv=None):
     sweep = [float(x) for x in a.sweep.split(",") if x.strip()]
     out = pathlib.Path(a.out)
     (out / "images").mkdir(parents=True, exist_ok=True)
+    for old in (out / "images").iterdir():          # pictures from an earlier run
+        old.unlink()
 
     results = []
     with sync_playwright() as pw:
@@ -200,7 +204,7 @@ def main(argv=None):
             r["notes"] = notes.get(f.name, "")
             stem = f.stem
             for key, debug in (("detect", True), ("guides", False)):
-                img = out / "images" / f"{stem}-{key}.png"
+                img = out / "images" / f"{stem}-{key}.jpg"
                 save_data_url(page.evaluate(RENDER_JS, {"debug": debug}), img)
                 r[key + "_img"] = f"images/{img.name}"
             thumb = out / "images" / f"{stem}-photo.jpg"
@@ -230,10 +234,12 @@ def main(argv=None):
             wr.writerow([";".join(r[c]) if isinstance(r[c], list) else r[c] for c in cols]
                         + [s["coverage"] for s in r["sweep"]])
     write_report(out / "report.html", ok, results, settings, sweep, a)
+    if not a.no_pdf:
+        write_pdf(out / "report.html", out / "report.pdf")
 
     print(f"\nmedian syrup coverage: {med}%")
     print("ERRORS:", errs)
-    print(f"report: {out / 'report.html'}")
+    print(f"report: {out / 'report.html'}" + ("" if a.no_pdf else f" and {out / 'report.pdf'}"))
 
 
 # ---------------------------------------------------------------- report
@@ -257,8 +263,32 @@ def flags(r, a):
     return f
 
 
+def write_pdf(html_path, pdf_path):
+    """Print the report to PDF with the same browser, pictures included."""
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = browser.new_page()
+        page.goto(html_path.resolve().as_uri())
+        page.wait_for_load_state("load")
+        page.pdf(path=str(pdf_path), format="A4", landscape=True, print_background=True,
+                 margin={"top": "10mm", "bottom": "10mm", "left": "10mm", "right": "10mm"})
+        browser.close()
+
+
 def write_report(path, ok, results, settings, sweep, a):
+    """One self-contained HTML file: the pictures are embedded, so it can be sent on its own."""
     e = html.escape
+    cache = {}
+
+    def embed(rel):
+        if rel not in cache:
+            data = base64.b64encode((path.parent / rel).read_bytes()).decode()
+            cache[rel] = "data:image/jpeg;base64," + data
+        return cache[rel]
+
+    for r in ok:
+        for k in ("photo_img", "detect_img", "guides_img"):
+            r[k + "_src"] = embed(r[k])
     lo = min((s["coverage"] for r in ok for s in r["sweep"]), default=0)
     hi = max((s["coverage"] for r in ok for s in r["sweep"]), default=1) or 1
 
@@ -271,7 +301,7 @@ def write_report(path, ok, results, settings, sweep, a):
         fl = flags(r, a)
         status = ('<span class="good">looks fine</span>' if not fl
                   else "<br>".join(f'<span class="warn">{e(x)}</span>' for x in fl))
-        rows.append(f"""<tr><td><a href="#{e(r['file'])}"><img src="{r['photo_img']}" class="thumb"></a></td>
+        rows.append(f"""<tr><td><a href="#{e(r['file'])}"><img src="{r['photo_img_src']}" class="thumb"></a></td>
           <td><b>{e(r['file'])}</b><br><small>{e(r['notes'])}</small></td>
           <td>{r['pancake_frac']:g}%</td><td>{'-' if r['oval'] is None else f"{r['oval']:.2f}"}</td><td>{r['brightness']}%</td>
           <td><b>{r['syrup_pct']:g}%</b></td><td>{'' if r['syrup_vs_median'] is None else f"{r['syrup_vs_median']:+d}%"}</td>
@@ -282,9 +312,9 @@ def write_report(path, ok, results, settings, sweep, a):
         cards.append(f"""<section class="card" id="{e(r['file'])}">
           <h2>{e(r['file'])}</h2><p class="notes">{e(r['notes']) or '<i>no notes</i>'}</p>
           <div class="imgs">
-            <figure><img src="{r['photo_img']}"><figcaption>Photo ({r['width_px']}×{r['height_px']} px as analyzed)</figcaption></figure>
-            <figure><img src="{r['detect_img']}"><figcaption>What the camera saw: pink = syrup, green = pancake edge</figcaption></figure>
-            <figure><img src="{r['guides_img']}"><figcaption>Topping circles ({r['spots']} spots)</figcaption></figure>
+            <figure><img src="{r['photo_img_src']}"><figcaption>Photo ({r['width_px']}×{r['height_px']} px as analyzed)</figcaption></figure>
+            <figure><img src="{r['detect_img_src']}"><figcaption>What the camera saw: pink = syrup, green = pancake edge</figcaption></figure>
+            <figure><img src="{r['guides_img_src']}"><figcaption>Topping circles ({r['spots']} spots)</figcaption></figure>
           </div>
           <p>{status}</p>
           <table class="small"><tr><th>Threshold</th>{sw}</tr><tr><th>Syrup coverage</th>{sv}</tr></table>
@@ -316,6 +346,12 @@ def write_report(path, ok, results, settings, sweep, a):
  pre{{background:#f6f1ea;padding:10px;overflow:auto;max-height:300px}}
  .legend td,.legend th{{font-size:14px}}
  @media (max-width:800px){{.imgs{{grid-template-columns:1fr}}}}
+ @media print{{
+  body{{background:#fff}} main{{max-width:none;padding:0}}
+  .card{{break-inside:avoid;border-color:#ccc}} tr{{break-inside:avoid}}
+  .imgs{{grid-template-columns:repeat(3,1fr)}} details{{display:none}}
+  a{{color:inherit;text-decoration:none}}
+ }}
 </style></head><body><main>
 <h1>Real pancake photos: detection report</h1>
 <p>{len(ok)} photos, all analyzed with the same settings: threshold <b>{s['threshold']:g}</b>,
