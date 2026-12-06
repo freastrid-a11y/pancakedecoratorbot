@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "pi"))
 from robot_grbl import Grbl, GrblError, Robot, RobotConfig, check_settings   # noqa: E402
 from ilc import get_design, CALIBRATION_DOTS                                   # noqa: E402
 
-GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000}
+GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000, 120: 300, 121: 300}
 
 
 class FakeGrbl:
@@ -91,6 +91,8 @@ check(g.settings() == {k: float(v) for k, v in GOOD.items()}, "reads the setting
 check(check_settings(g.settings()) == [], "good settings give no warnings")
 bad = check_settings({1: 25, 30: 1000, 32: 0, 100: 250, 101: 160})
 check(len(bad) == 3 and any("$32" in w for w in bad), "warns about laser mode, $1 and default steps/mm")
+fresh = {1: 25, 30: 1000, 32: 0, 100: 250, 101: 250, 110: 500, 111: 500, 120: 10, 121: 10}
+check(len(check_settings(fresh)) == 8, "a fresh GRBL: warns about speed and acceleration too")
 check(g.status() == "Idle", "reads the status")
 
 # --- drawing with learned pump commands

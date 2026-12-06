@@ -147,6 +147,14 @@ def check_settings(s):
     for n, axis in ((100, "X"), (101, "Y")):
         if n in s and s[n] in (250, 0):
             w.append(f"${n} ({axis} steps/mm) is still GRBL's default of 250; set it for your belts (see pi/ROBOT.md)")
+    for n, axis in ((110, "X"), (111, "Y")):
+        if n in s and s[n] < 3000:
+            w.append(f"${n} ({axis} top speed) is {s[n]:g} mm/min ({s[n] / 60:.0f} mm/s): too slow for travel moves "
+                     f"and the motor test. Send: ${n}=3000")
+    for n, axis in ((120, "X"), (121, "Y")):
+        if n in s and s[n] < 100:
+            w.append(f"${n} ({axis} acceleration) is {s[n]:g} mm/s², so slow that corners and short strokes crawl. "
+                     f"Send: ${n}=300")
     return w
 
 
