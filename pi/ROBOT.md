@@ -154,6 +154,8 @@ There are no endstop switches, so **the nozzle's position when a command starts 
    - **Skipping:** a clicking or grinding sound, or the nozzle not coming back to its pen mark, means lost steps. Lower `$120`/`$121` (acceleration) or `$110`/`$111` (top speed), or raise the driver current a little.
    - **Hot motors or drivers:** warm is fine, too hot to touch for a few seconds means the current limit is too high.
 
+   [MOTOR_TESTING.md](../MOTOR_TESTING.md) walks through this in stages, from the first power-on to measuring accuracy.
+
    Options: `motors 40` for 40 mm each way, `--axes x` or `--axes y` for one axis, `--speeds 5,10` for other speeds, and `--step` to press Enter before each move so you can watch them one at a time.
 
 4. Draw a 60 mm square **without syrup**. Check that the X motors move together, the corners are square, and it returns to the start:
