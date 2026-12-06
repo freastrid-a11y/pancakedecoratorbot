@@ -105,7 +105,7 @@ decides <i>how to move the motors</i>. G-code is the language between them: plai
   <rect class="uno b" x="416" y="146" width="125" height="66" rx="7"/>
   <text class="t" x="426" y="166">3× DRV8825</text><text class="s" x="426" y="182">X, A (copy of X), Y</text><text class="s" x="426" y="196">step/dir → coil current</text>
   <rect class="uno b" x="551" y="146" width="125" height="66" rx="7"/>
-  <text class="t" x="561" y="166">MOSFET module</text><text class="s" x="561" y="182">switches the pump's</text><text class="s" x="561" y="196">12 V on and off</text>
+  <text class="t" x="561" y="166">L298N driver</text><text class="s" x="561" y="182">switches the pump's</text><text class="s" x="561" y="196">12 V on and off</text>
   <path class="ln" d="M478 98 V144" marker-end="url(#a)"/><text class="lab" x="484" y="126">STEP/DIR</text>
   <path class="ln" d="M613 98 V144" marker-end="url(#a)"/><text class="lab" x="619" y="126">PWM, pin D11</text>
 
@@ -138,7 +138,7 @@ decides <i>how to move the motors</i>. G-code is the language between them: plai
   <tr><td><b>GRBL on the Uno</b><br><span class="small">ready-made firmware</span></td>
       <td>Turning each G-code line into motor steps and a pump PWM signal, with smooth acceleration and both X motors in step.</td>
       <td>Pancakes, designs, the camera</td></tr>
-  <tr><td><b>CNC Shield, DRV8825s, MOSFET module</b><br><span class="small">hardware</span></td>
+  <tr><td><b>CNC Shield, DRV8825s, L298N</b><br><span class="small">hardware</span></td>
       <td>Turning the Uno's 5 V signals into motor current and pump power.</td>
       <td>Anything at all: they just follow signals</td></tr>
 </table>
@@ -208,18 +208,21 @@ so the share of time it's on sets the pump's speed: <code>S720</code> means on 7
   <path class="w v12" d="M60 300 V242 H208"/>
   <text class="lab" x="66" y="236">+ and −</text>
 
-  <!-- MOSFET module -->
+  <!-- L298N -->
   <rect class="uno bx" x="250" y="330" width="230" height="100" rx="9"/>
-  <text class="t" x="262" y="414">MOSFET module</text>
-  <text class="pin" x="336" y="350">SIG</text><text class="pin" x="428" y="350">GND</text>
-  <text class="pin" x="262" y="372">VIN+</text><text class="pin" x="262" y="388">VIN−</text>
-  <text class="pin" x="428" y="380">OUT+</text><text class="pin" x="428" y="394">OUT−</text>
+  <text class="t" x="262" y="414">L298N motor driver</text>
+  <text class="pin" x="342" y="350">ENA</text><text class="pin" x="390" y="350">IN1</text><text class="pin" x="436" y="350">IN2</text>
+  <text class="pin" x="262" y="372">+12V</text><text class="pin" x="262" y="388">GND</text>
+  <text class="pin" x="390" y="388">+5V</text>
+  <text class="pin" x="436" y="380">OUT1</text><text class="pin" x="436" y="394">OUT2</text>
   <!-- signal and ground from shield -->
-  <path class="w sig" d="M346 270 V340"/>
-  <text class="lab" x="300" y="296">signal</text>
+  <path class="w sig" d="M352 270 V340"/>
+  <text class="lab" x="304" y="296">signal</text>
   <path class="w gnd" d="M440 270 V340"/>
   <text class="lab" x="446" y="296">GND</text>
-  <!-- supply to the module -->
+  <!-- IN1 tied to +5V on the board -->
+  <path class="w v5" d="M396 354 V378"/>
+  <!-- supply to L298N -->
   <path class="w v12" d="M160 330 H210 V368 H258"/>
   <path class="w gnd" d="M160 346 H200 V384 H258"/>
   <text class="lab" x="166" y="324">+12V</text><text class="lab" x="166" y="360">−</text>
@@ -229,21 +232,20 @@ so the share of time it's on sets the pump's speed: <code>S720</code> means on 7
   <path class="w mot" d="M480 374 H530"/>
 </svg>
 <figcaption>Colours: <b style="color:#c0392b">red</b> 12 V, <b>black</b> ground, <b style="color:#e08a1e">orange</b> the pump signal,
-<b style="color:#6274a8">blue</b> motor wires. The Pi and the Uno share the USB cable's ground.</figcaption>
+<b style="color:#6274a8">blue</b> motor wires, dashed: a short wire on the L298N itself. The Pi and the Uno share the USB cable's ground.</figcaption>
 </figure>
 
 <div class="keep">
-<h3>The MOSFET module, terminal by terminal</h3>
-<p class="small">Labels differ between modules: the signal pin may be called SIG, PWM, TRIG or IN.</p>
+<h3>The L298N, terminal by terminal</h3>
 <table class="whole">
-  <tr><th style="width:26%">MOSFET module</th><th>Connect to</th></tr>
-  <tr><td><b>SIG</b></td><td>The shield's <b>Z+</b> endstop pin (the signal pin, not the GND beside it). In GRBL 1.1 this is D11, the pump signal.</td></tr>
-  <tr><td><b>GND</b> (signal side)</td><td>The GND pin beside Z+ on the shield. The common ground is needed, or the signal has nothing to be measured against.</td></tr>
-  <tr><td><b>VIN+</b> / <b>VIN−</b></td><td>The 12 V supply's + and −</td></tr>
-  <tr><td><b>OUT+</b> / <b>OUT−</b></td><td>The pump's + and − wires. If it pumps backwards, swap them.</td></tr>
-  <tr><td><b>Diode</b></td><td>If the module has none, put a 1N4007 across the pump's terminals, stripe towards +. It protects the MOSFET when the pump switches off.</td></tr>
+  <tr><th style="width:26%">L298N</th><th>Connect to</th></tr>
+  <tr><td><b>ENA</b></td><td>Pull its jumper off. Then a wire to the shield's <b>Z+</b> endstop pin (the signal pin, not the GND beside it).</td></tr>
+  <tr><td><b>IN1</b></td><td>The L298N's own <b>+5V</b> terminal</td></tr>
+  <tr><td><b>IN2</b></td><td>GND, for example the GND pin beside Z+ on the shield</td></tr>
+  <tr><td><b>+12V</b> / <b>GND</b></td><td>The 12 V supply's + and −. Also connect GND to a GND pin on the shield.</td></tr>
+  <tr><td><b>OUT1</b> / <b>OUT2</b></td><td>The pump's two wires. If it pumps backwards, swap them.</td></tr>
+  <tr><td><b>5V-EN jumper</b></td><td>Leave it on. It needs a supply of 12 V or less on +12V.</td></tr>
 </table>
-<p class="small">Choose a module that switches fully at 5 V, for example one with a D4184/AOD4184 or IRLZ44N MOSFET. The common IRF520 modules only half switch on at 5 V, so the pump would run weakly and the module would get hot.</p>
 </div>
 
 
@@ -301,7 +303,7 @@ G0 X0.000 Y0.000                   <span class="c">back to the centre for the ne
   <tr><td style="width:36%">Distance to move</td><td>X: −1.668 mm, Y: −1.110 mm, 2.00 mm in a straight line</td></tr>
   <tr><td>Motor steps</td><td>X: 267 steps (both X motors get the same pulses), Y: 178 steps</td></tr>
   <tr><td>Time at 20 mm/s</td><td>0.10 s, so X steps at about 2,670 per second and Y at about 1,780, together, so the line is straight</td></tr>
-  <tr><td>Pump</td><td>D11 is on 72% of the time → the MOSFET switches 12 V to the pump 72% of the time → the pump runs at about 72% speed</td></tr>
+  <tr><td>Pump</td><td>D11 is on 72% of the time → the L298N switches 12 V to the pump 72% of the time → the pump runs at about 72% speed</td></tr>
   <tr><td>Smoothness</td><td>GRBL has already read the next lines, so it doesn't slow down at this point unless the path turns sharply there</td></tr>
 </table>
 <p class="small">Steps per mm for a GT2 belt on a 20-tooth pulley: 200 steps per turn × 32 microsteps ÷ 40 mm per turn = 160.</p>
@@ -309,7 +311,7 @@ G0 X0.000 Y0.000                   <span class="c">back to the centre for the ne
 
 <h2>Once, when setting up</h2>
 <ol>
-  <li>Wire the shield, drivers, motors, MOSFET module and pump (page 2), and set the driver current (<code>pi/ROBOT.md</code>, section 1).</li>
+  <li>Wire the shield, drivers, motors, L298N and pump (page 2), and set the driver current (<code>pi/ROBOT.md</code>, section 1).</li>
   <li><b>Upload GRBL to the Uno</b> (next page).</li>
   <li>Enter the GRBL settings: <code>$32=1</code>, <code>$30=1000</code>, <code>$1=255</code>, speeds, acceleration (<code>ROBOT.md</code>, section 4).</li>
   <li>Measure steps per mm with <code>jog 100 0</code> and a ruler, and correct <code>$100</code> / <code>$101</code>.</li>

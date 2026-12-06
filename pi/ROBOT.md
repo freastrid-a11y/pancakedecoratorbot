@@ -9,7 +9,7 @@ Raspberry Pi                                     Arduino Uno + CNC Shield V3 (GR
  designs.py: path in mm, a point every 2 mm        X slot ─ X motor 1 ┐ belt, both move together
  ILC: pump setting at each point       ── USB ──►  A slot ─ X motor 2 ┘ (A clones X)
  camera server, display                            Y slot ─ Y motor
- robot_grbl.py: sends one G-code line per point    D11 (Z+ pin) ─ MOSFET module ─ peristaltic pump
+ robot_grbl.py: sends one G-code line per point    D11 (Z+ pin) ─ L298N motor driver ─ peristaltic pump
 ```
 
 Each 2 mm piece of the path is one line, for example `G1 X12.400 Y-3.100 F1200 S640`: move to that point at 20 mm/s with the pump at 64%. The ILC learns the `S` number (or the `F` number) for each piece.
@@ -32,17 +32,22 @@ Each 2 mm piece of the path is one line, for example `G1 X12.400 Y-3.100 F1200 S
 
 **Power:** 12–24 V into the shield's blue screw terminal (check + and −). The Uno itself gets its power from the Pi's USB cable.
 
-**The pump, through a MOSFET module.** An Arduino pin gives 5 V and at most about 0.04 A, while the pump needs 12 V and a few hundred mA. The MOSFET switches the pump's 12 V supply on and off about 1000 times a second, following the pump signal from GRBL, so the pump runs at the speed the signal asks for. GRBL's `S` value (0–1000) becomes 0–100% pump speed.
+**The pump, through an L298N motor driver board.** An Arduino pin gives 5 V and at most about 0.04 A, while the pump needs 12 V and a few hundred mA. The L298N switches the pump's 12 V supply on and off thousands of times a second, following the pump signal from GRBL, so the pump runs at the speed the signal asks for.
 
-| Module terminal | Connect to |
+| L298N terminal | Connect to |
 |---|---|
-| **SIG** (may be labelled PWM, TRIG or IN) | The shield's **Z+** endstop pin (the signal pin, not the GND beside it). In GRBL 1.1 this is D11, the pump signal. |
-| **GND** on the signal side | The GND pin beside Z+ on the shield. The common ground is needed, or the signal has nothing to be measured against. |
-| **VIN+**, **VIN−** | The 12 V supply's + and −. If the shield runs on 12 V, the module can share that supply. If the shield runs on 24 V, give the pump a separate 12 V supply. |
-| **OUT+**, **OUT−** | The pump's two wires. If it pumps backwards, swap them. |
+| **ENA** | Pull its jumper off first. Then connect it to the shield's **Z+** endstop pin (the signal pin, not the GND beside it). In GRBL 1.1 this is D11, the pump signal. |
+| **IN1** | The L298N's own **+5V** screw terminal. With the 5V-EN jumper on, the board makes 5 V from its 12 V input. |
+| **IN2** | **GND**: the GND pin next to Z+ on the shield. |
+| **+12V** | The pump power supply's **+** |
+| **GND** | The pump power supply's **−**, **and** a wire to a GND pin on the shield. The common ground is needed, or the pump signal has nothing to be measured against. |
+| **OUT1, OUT2** | The pump's two wires. If it pumps backwards, swap them. |
+| **5V-EN jumper** | Leave it on. This needs a supply of 12 V or less on +12V. |
 
-- Choose a module that switches fully at 5 V, for example one with a D4184/AOD4184 or IRLZ44N MOSFET. The common IRF520 modules only half switch on at 5 V, so the pump runs weakly and the module gets hot.
-- If the module has no flyback diode, put one (1N4007, stripe towards +) across the pump's terminals. It protects the MOSFET from the voltage spike when the pump switches off.
+- ENA, IN1 and IN2 together mean: one direction (IN1 high, IN2 low), with ENA's on/off signal setting the speed. GRBL's `S` value (0–1000) becomes 0–100% pump speed.
+- The L298N loses about 2 V, so a 12 V pump runs a little slower than on a direct 12 V supply. That's fine: you choose `--flow` to suit when you first test the pump.
+- The L298N has protection diodes built in, so no extra diode is needed.
+- If the shield already runs on 12 V, the L298N can share that supply. If the shield runs on 24 V, give the pump a separate 12 V supply.
 
 If your pump is driven by a stepper motor rather than a DC motor, this part is different; ask before wiring it.
 
