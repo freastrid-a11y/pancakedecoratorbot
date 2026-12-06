@@ -138,6 +138,23 @@ check(np.allclose(fake.pos, [5, -3]), "jog moves relative to where the nozzle is
 robot.pump(2.0)
 check(fake.lines[-4:] == ["M3 S1000", "G4 P2.00", "M5", "G4 P0"], "pump runs for the given time, then stops")
 
+# --- motor test
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1))
+said = []
+n = robot.motor_test(10, (5, 50), say=said.append)
+check(n == 9 and len(said) == 10, f"motor test: 2 directions x 2 speeds per axis, plus a diagonal ({n} moves)")
+check(all(d[2] == 0 for d in fake.drawn) and not fake.m3, "motor test: the pump stays off")
+xs = [d[1][0] for d in fake.drawn]
+ys = [d[1][1] for d in fake.drawn]
+check(max(xs) == 10 and min(xs) == -10 and max(ys) == 10 and min(ys) == -10, "motor test: both directions on both axes")
+check({d[3] for d in fake.drawn} == {300, 3000}, "motor test: runs at each requested speed")
+check(np.allclose(fake.pos, 0), "motor test: ends back at the centre")
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1))
+robot.motor_test(10, (5,), axes="y", say=said.append)
+check(all(d[1][0] == 0 for d in fake.drawn) and len(fake.drawn) == 4, "motor test: --axes y moves only Y")
+
 # --- errors
 fake = FakeGrbl(reject="G1")
 robot = Robot(Grbl(ser=fake, timeout=1))

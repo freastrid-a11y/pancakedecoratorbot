@@ -12,6 +12,7 @@ there at the end, so the next command starts from the same place.
     python3 pi/robot_grbl.py check               # connect, show GRBL's settings, warn about wrong ones
     python3 pi/robot_grbl.py jog 10 0            # move 10 mm in +x (to line up over the pancake centre)
     python3 pi/robot_grbl.py pump 3              # run the pump 3 s (fill the tube)
+    python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
     python3 pi/robot_grbl.py square 60           # a 60 mm square without syrup, to check the motion
     python3 pi/robot_grbl.py draw heart          # draw a design with the nominal settings (no camera)
     python3 pi/robot_grbl.py dots                # the calibration dots, then: python3 pi/ilc/robot_loop.py calibrate
@@ -203,6 +204,36 @@ class Robot:
         self.g.send("M5")
         self.g.wait_idle()
 
+    def motor_test(self, distance=20.0, speeds=(5.0, 20.0, 50.0), axes="xy", say=print, wait=None):
+        """Check the stepper motors without syrup: each axis goes +distance, back, -distance, back,
+        at each speed (mm/s), then both axes together along a diagonal. Ends at the centre.
+        say(text) describes each move before it runs; wait(text), if given, is called before each
+        step (e.g. input) so you can watch one move at a time."""
+        self.g.send("M5")                        # pump off for the whole test
+        d = float(distance)
+        moves = []
+        for axis in axes.lower():
+            if axis not in "xy":
+                raise ValueError(f"unknown axis {axis!r}; use x, y or xy")
+            for v in speeds:
+                for sign, where in ((1, "+"), (-1, "-")):
+                    p = (sign * d, 0.0) if axis == "x" else (0.0, sign * d)
+                    moves.append((f"{axis.upper()} {where}{d:g} mm and back at {v:g} mm/s", [p, (0.0, 0.0)], v))
+        if "x" in axes.lower() and "y" in axes.lower():
+            v = speeds[len(speeds) // 2]
+            moves.append((f"both axes together: corner to corner, {d:g} mm from the centre each way, at {v:g} mm/s",
+                          [(d, d), (-d, -d), (d, -d), (-d, d), (0.0, 0.0)], v))
+        for i, (text, pts, v) in enumerate(moves, 1):
+            if wait:
+                wait(f"[{i}/{len(moves)}] {text}. Press Enter to run ")
+            else:
+                say(f"[{i}/{len(moves)}] {text}")
+            for p in pts:
+                self.g.send(f"G1 {self._xy(p)} F{v * 60:.0f} S0")
+            self.g.wait_idle()                   # finish this move before describing the next
+        say("Done: the nozzle should be exactly where it started.")
+        return len(moves)
+
     def jog(self, dx, dy):
         self.g.send(f"$J=G91 X{dx:.3f} Y{(-dy if self.c.flip_y else dy):.3f} F{self.c.travel * 60:.0f}")
         self.g.wait_idle()
@@ -230,6 +261,11 @@ def main():
     s.add_argument("dy", type=float)
     s = sub.add_parser("pump", help="run the pump for SECONDS")
     s.add_argument("seconds", type=float)
+    s = sub.add_parser("motors", help="test the stepper motors: each axis back and forth at rising speeds, pump off")
+    s.add_argument("distance", type=float, nargs="?", default=20.0, help="mm each way from the centre (default 20)")
+    s.add_argument("--axes", default="xy", choices=["x", "y", "xy"], help="which axes to test (default both)")
+    s.add_argument("--speeds", default="5,20,50", help="mm/s, comma-separated (default 5,20,50)")
+    s.add_argument("--step", action="store_true", help="wait for Enter before each move")
     s = sub.add_parser("square", help="a square of SIZE mm around the centre")
     s.add_argument("size", type=float, nargs="?", default=60.0)
     s.add_argument("--syrup", action="store_true", help="with the pump on")
@@ -262,6 +298,9 @@ def main():
         robot.jog(a.dx, a.dy)
     elif a.cmd == "pump":
         robot.pump(a.seconds, a.flow)
+    elif a.cmd == "motors":
+        speeds = [float(v) for v in a.speeds.split(",") if v.strip()]
+        robot.motor_test(a.distance, speeds, a.axes, wait=input if a.step else None)
     elif a.cmd == "square":
         if not a.syrup:
             robot.c.flow, robot.c.prime_s = 0.0, 0.0
