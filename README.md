@@ -89,6 +89,10 @@ Or from the shell: `curl -X POST http://localhost:8000/api/syrup-done`.
 
 The server only uses the Python standard library itself, and sends CORS headers so a page opened from anywhere can use it. It only serves `index.html`, `styles.css` and `script.js`, not the rest of the folder.
 
+### Motors and pump
+
+The robot's motors and peristaltic pump run on an Arduino Uno with a CNC Shield V3 and GRBL. The Pi drives them with `pi/robot_grbl.py`. Wiring, GRBL settings and first runs: [pi/ROBOT.md](pi/ROBOT.md). How it all fits together, from a design to G-code to motor steps: [docs/robot-workflow.pdf](docs/robot-workflow.pdf).
+
 ### Testing without a Pi
 
 The **This computer** tab uses the laptop's webcam through `getUserMedia`. Browsers only allow that on `https://` pages, `http://localhost`, or a file opened by double-clicking. Hold the camera straight above the pancake.
@@ -135,6 +139,7 @@ python tests/test_layouts.py         # every demo × every layout; prints what w
 python tests/test_tapping.py         # taps every spot, checks the celebration shows, screenshots projector mode
 python tests/test_camera_ui.py       # starts the server and checks live view, Take photo, auto photo, webcam mode and a wrong address
 python tests/test_ilc.py             # the learning loop (ILC) on the simulated robot, and through the camera server
+python tests/test_robot_grbl.py      # the G-code sent to the motors and pump, against a fake GRBL
 ```
 
 To compare real photos instead, `python tests/real_photos.py <folder>` runs each one through the same detection and writes a report (see [TESTING.md](TESTING.md#comparing-several-photos-of-the-same-pancake)).

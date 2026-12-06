@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Robot Workflow</title>
+<style>
+@page { size: Letter; margin: 0.65in 0.75in 0.7in; }
+* { box-sizing: border-box; }
+body { font-family: Inter, "DejaVu Sans", sans-serif; font-size: 10.5pt; line-height: 1.4; color: #22201c; margin: 0; }
+h1 { font-size: 22pt; line-height: 1.15; margin: 0 0 4pt; letter-spacing: -0.01em; }
+.kicker { font-size: 9pt; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #b4561c; margin-bottom: 6pt; }
+.lead { font-size: 11.5pt; color: #4a4339; margin: 6pt 0 12pt; }
+h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.5pt solid #e8dccb; break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+.num { display: inline-block; min-width: 22pt; color: #b4561c; }
+p { margin: 4pt 0 6pt; }
+ul, ol { margin: 4pt 0 8pt; padding-left: 18pt; }
+li { margin: 2pt 0; }
+code { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 9pt; background: #f4efe7; padding: 0.5pt 3pt; border-radius: 3pt; }
+pre { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 9pt; background: #2b2620; color: #f7efe3; padding: 7pt 10pt; border-radius: 5pt; margin: 5pt 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+pre .c { color: #c9b89e; }
+pre.gcode { font-size: 8.3pt; line-height: 1.35; }
+.tight { font-size: 9.8pt; } .tight td { padding: 3pt 6pt; } .tight .box { margin: 6pt 0 0; padding: 6pt 10pt; } .tight pre { margin: 3pt 0 4pt; padding: 5pt 9pt; } .tight h3 { margin: 7pt 0 2pt; } .tight p { margin: 3pt 0 4pt; }
+.box, .keep { display: inline-block; width: 100%; vertical-align: top; }
+.box { border-radius: 6pt; padding: 8pt 11pt; margin: 8pt 0 10pt; }
+.box p:first-child { margin-top: 0; } .box p:last-child, .box ul:last-child { margin-bottom: 0; }
+.warn { background: #fff3e0; border-left: 3.5pt solid #e08a1e; }
+.tip { background: #eef5ee; border-left: 3.5pt solid #3f8f5b; }
+.note { background: #f1f3f8; border-left: 3.5pt solid #6274a8; }
+.box b.t { display: block; margin-bottom: 2pt; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; }
+tr { break-inside: avoid; }
+table.whole { break-inside: avoid; }
+th, td { text-align: left; vertical-align: top; padding: 4.5pt 7pt; border-bottom: 0.75pt solid #e3d8c7; }
+th { font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; color: #6d6456; border-bottom: 1.25pt solid #cdbfa9; }
+td code { white-space: nowrap; }
+.pb { break-before: page; }
+.small { font-size: 9pt; color: #6d6456; }
+figure { margin: 6pt 0 8pt; break-inside: avoid; }
+figcaption { font-size: 9pt; color: #6d6456; margin-top: 3pt; }
+svg text { font-family: Inter, "DejaVu Sans", sans-serif; }
+.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps > li { counter-increment: s; position: relative; padding: 5pt 0 5pt 28pt; border-bottom: 0.75pt solid #efe6d8; break-inside: avoid; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 4pt; width: 18pt; height: 18pt; border-radius: 50%; background: #b4561c; color: #fff; font-weight: 700; font-size: 9pt; text-align: center; line-height: 18pt; }
+.steps .who { font-size: 8.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #8a7f70; margin-left: 4pt; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; }
+</style></head><body>
+
+<div class="kicker">Pancake decorator robot</div>
+<h1>How the robot works, and where G-code fits</h1>
+<p class="lead">The Raspberry Pi decides <i>what</i> to draw and learns how to draw it better. The Arduino Uno, running GRBL,
+decides <i>how to move the motors</i>. G-code is the language between them: plain text lines, sent over a USB cable.</p>
+
+<figure>
+<svg viewBox="0 0 700 410" width="100%" role="img" aria-label="System diagram">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6d6456"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4561c"/></marker>
+  </defs>
+  <style>
+    .grp{fill:none;stroke:#cdbfa9;stroke-width:1.2;stroke-dasharray:5 4}
+    .gl{font-size:11px;font-weight:700;fill:#6d6456;letter-spacing:.06em}
+    .pi{fill:#fbf0e2;stroke:#d9a77a}
+    .uno{fill:#eaf0fa;stroke:#8ea4cf}
+    .phys{fill:#edf6ef;stroke:#8cbf9c}
+    .b{stroke-width:1.2}
+    .t{font-size:12px;font-weight:700;fill:#22201c}
+    .s{font-size:10px;fill:#5d5448}
+    .ln{fill:none;stroke:#6d6456;stroke-width:1.4}
+    .gc{fill:none;stroke:#b4561c;stroke-width:2.2}
+    .lab{font-size:9.5px;fill:#6d6456}
+    .labg{font-size:10px;fill:#b4561c;font-weight:700}
+  </style>
+
+  <!-- Raspberry Pi -->
+  <rect class="grp" x="8" y="22" width="262" height="380" rx="10"/>
+  <text class="gl" x="18" y="16">RASPBERRY PI (Python)</text>
+  <rect class="pi b" x="28" y="40" width="226" height="50" rx="7"/>
+  <text class="t" x="40" y="60">Design</text><text class="s" x="40" y="77">designs.py · path in mm, a point every 2 mm</text>
+  <rect class="pi b" x="28" y="112" width="226" height="50" rx="7"/>
+  <text class="t" x="40" y="132">Learning (ILC)</text><text class="s" x="40" y="149">learn.py · pump setting at every point</text>
+  <rect class="pi b" x="28" y="184" width="226" height="50" rx="7"/>
+  <text class="t" x="40" y="204">G-code writer</text><text class="s" x="40" y="221">robot_grbl.py · points + settings → G-code</text>
+  <rect class="pi b" x="28" y="276" width="226" height="50" rx="7"/>
+  <text class="t" x="40" y="296">Camera server</text><text class="s" x="40" y="313">camera_server.py · photos, live view</text>
+  <rect class="pi b" x="28" y="344" width="226" height="46" rx="7"/>
+  <text class="t" x="40" y="363">Display (browser)</text><text class="s" x="40" y="379">topping guide for the customer</text>
+
+  <path class="ln" d="M141 90 V110" marker-end="url(#a)"/>
+  <path class="ln" d="M141 162 V182" marker-end="url(#a)"/>
+  <path class="ln" d="M141 234 V274" marker-end="url(#a)"/><text class="lab" x="147" y="258">syrup done</text>
+  <path class="ln" d="M141 326 V342" marker-end="url(#a)"/>
+  <path class="ln" d="M28 292 H17 V137 H26" marker-end="url(#a)"/>
+  <text class="lab" transform="translate(13 250) rotate(-90)">photo: measure width</text>
+
+  <!-- USB / G-code -->
+  <path class="gc" d="M254 205 H330 V75 H414" marker-end="url(#ag)"/>
+  <text class="labg" x="276" y="66">G-code over USB</text>
+  <text class="lab" x="337" y="118">one line</text><text class="lab" x="337" y="130">per 2 mm</text>
+  <path class="ln" d="M414 90 H346 V219 H256" stroke-dasharray="3 3" marker-end="url(#a)"/>
+  <text class="lab" x="351" y="170">"ok"</text><text class="lab" x="351" y="182">back</text>
+
+  <!-- Uno -->
+  <rect class="grp" x="400" y="22" width="292" height="210" rx="10"/>
+  <text class="gl" x="410" y="16">ARDUINO UNO + CNC SHIELD V3</text>
+  <rect class="uno b" x="416" y="42" width="260" height="56" rx="7"/>
+  <text class="t" x="428" y="63">GRBL firmware</text><text class="s" x="428" y="80">plans moves, mm → steps, acceleration</text>
+  <rect class="uno b" x="416" y="146" width="125" height="66" rx="7"/>
+  <text class="t" x="426" y="166">3× DRV8825</text><text class="s" x="426" y="182">X, A (copy of X), Y</text><text class="s" x="426" y="196">step/dir → coil current</text>
+  <rect class="uno b" x="551" y="146" width="125" height="66" rx="7"/>
+  <text class="t" x="561" y="166">L298N driver</text><text class="s" x="561" y="182">switches the pump's</text><text class="s" x="561" y="196">12 V on and off</text>
+  <path class="ln" d="M478 98 V144" marker-end="url(#a)"/><text class="lab" x="484" y="126">STEP/DIR</text>
+  <path class="ln" d="M613 98 V144" marker-end="url(#a)"/><text class="lab" x="619" y="126">PWM, pin D11</text>
+
+  <!-- physical -->
+  <rect class="phys b" x="416" y="256" width="125" height="52" rx="7"/>
+  <text class="t" x="426" y="276">Motors</text><text class="s" x="426" y="293">2× X (belt), 1× Y</text>
+  <rect class="phys b" x="551" y="256" width="125" height="52" rx="7"/>
+  <text class="t" x="561" y="276">Peristaltic pump</text><text class="s" x="561" y="293">pushes the syrup</text>
+  <path class="ln" d="M478 212 V254" marker-end="url(#a)"/>
+  <path class="ln" d="M613 212 V254" marker-end="url(#a)"/>
+  <rect class="phys b" x="416" y="340" width="260" height="50" rx="7"/>
+  <text class="t" x="428" y="360">Nozzle over the pancake</text><text class="s" x="428" y="377">syrup lines, 5 mm wide</text>
+  <path class="ln" d="M478 308 V338" marker-end="url(#a)"/><text class="lab" x="484" y="327">moves</text>
+  <path class="ln" d="M613 308 V338" marker-end="url(#a)"/><text class="lab" x="619" y="327">syrup</text>
+
+  <rect class="phys b" x="290" y="340" width="100" height="50" rx="7"/>
+  <text class="t" x="300" y="360">USB webcam</text><text class="s" x="300" y="377">overhead</text>
+  <path class="ln" d="M416 365 H392" marker-end="url(#a)"/>
+  <path class="ln" d="M330 340 V301 H256" marker-end="url(#a)"/>
+</svg>
+<figcaption>The whole system. The orange arrow is the only place G-code is used: the Pi writes it, GRBL on the Uno reads it.</figcaption>
+</figure>
+
+<h2>Who does what</h2>
+<table>
+  <tr><th style="width:24%">Part</th><th>Its job</th><th style="width:30%">Doesn't know about</th></tr>
+  <tr><td><b>Raspberry Pi</b><br><span class="small">Python, this repository</span></td>
+      <td>Which design to draw, its path in mm, the pump setting at every point, learning from the photos, the camera and the display.</td>
+      <td>Motor steps, pins, acceleration</td></tr>
+  <tr><td><b>GRBL on the Uno</b><br><span class="small">ready-made firmware</span></td>
+      <td>Turning each G-code line into motor steps and a pump PWM signal, with smooth acceleration and both X motors in step.</td>
+      <td>Pancakes, designs, the camera</td></tr>
+  <tr><td><b>CNC Shield, DRV8825s, L298N</b><br><span class="small">hardware</span></td>
+      <td>Turning the Uno's 5 V signals into motor current and pump power.</td>
+      <td>Anything at all: they just follow signals</td></tr>
+</table>
+<p>Because G-code is the only link, each side can be tested on its own: the Pi's code against a fake GRBL
+(<code>tests/test_robot_grbl.py</code>), and the motors by typing G-code by hand.</p>
+
+<h2 class="pb">How it's wired</h2>
+<div class="box note"><b class="t">Why the pump needs a driver at all</b>
+<p>An Arduino pin is a <i>signal</i>: 5 V, with at most about 0.04 A. The pump's motor needs <i>power</i>: 12 V and a few hundred mA,
+about 10 to 25 times what a pin can give. Connected straight to a pin, it wouldn't turn, and could damage the Uno.
+A driver is a switch that a small signal can control: the pin says when, and the driver lets the 12 V supply's current through to the pump.
+The DRV8825s do the same job for the stepper motors. GRBL turns the pin on and off thousands of times a second (PWM),
+so the share of time it's on sets the pump's speed: <code>S720</code> means on 72% of the time.</p></div>
+<figure>
+<svg viewBox="0 0 700 440" width="100%" role="img" aria-label="Wiring diagram">
+  <style>
+    .bx{stroke-width:1.2}
+    .pi{fill:#fbf0e2;stroke:#d9a77a}
+    .uno{fill:#eaf0fa;stroke:#8ea4cf}
+    .sl{fill:#fff;stroke:#8ea4cf}
+    .em{fill:#f6f4f0;stroke:#cdbfa9;stroke-dasharray:4 3}
+    .phys{fill:#edf6ef;stroke:#8cbf9c}
+    .pw{fill:#fdeceb;stroke:#d98b84}
+    .t{font-size:12px;font-weight:700;fill:#22201c}
+    .s{font-size:10px;fill:#5d5448}
+    .pin{font-size:10px;font-weight:700;fill:#2b2620}
+    .lab{font-size:9.5px;fill:#6d6456}
+    .w{fill:none;stroke-width:2.2;stroke-linejoin:round}
+    .usb{stroke:#6d6456}
+    .mot{stroke:#6274a8}
+    .v12{stroke:#c0392b}
+    .gnd{stroke:#2b2620}
+    .sig{stroke:#e08a1e}
+    .v5{stroke:#d35400;stroke-dasharray:5 3}
+  </style>
+
+  <!-- Pi -->
+  <rect class="pi bx" x="10" y="38" width="140" height="60" rx="7"/>
+  <text class="t" x="22" y="60">Raspberry Pi</text><text class="s" x="22" y="76">own USB-C power</text><text class="s" x="22" y="89">supply</text>
+  <path class="w usb" d="M150 68 H196"/><text class="lab" x="157" y="61">USB</text>
+
+  <!-- Shield -->
+  <rect class="uno bx" x="196" y="20" width="270" height="262" rx="9"/>
+  <text class="t" x="208" y="38">Arduino Uno + CNC Shield V3</text>
+  <rect class="sl bx" x="208" y="48" width="170" height="28" rx="5"/><text class="pin" x="218" y="66">X slot · DRV8825</text>
+  <rect class="sl bx" x="208" y="88" width="170" height="28" rx="5"/><text class="pin" x="218" y="106">A slot · DRV8825 (copies X)</text>
+  <rect class="sl bx" x="208" y="128" width="170" height="28" rx="5"/><text class="pin" x="218" y="146">Y slot · DRV8825</text>
+  <rect class="em bx" x="208" y="168" width="170" height="28" rx="5"/><text class="s" x="218" y="186">Z slot · empty</text>
+  <rect class="sl bx" x="208" y="214" width="112" height="56" rx="5"/>
+  <text class="pin" x="216" y="232">Power in</text><text class="s" x="216" y="247">blue screw terminal</text><text class="s" x="216" y="261">12–24 V</text>
+  <rect class="sl bx" x="330" y="214" width="126" height="56" rx="5"/>
+  <text class="pin" x="338" y="232">Endstop pins</text><text class="s" x="338" y="247">Z+ (D11) = pump</text><text class="s" x="338" y="261">signal, GND beside it</text>
+
+  <!-- Motors -->
+  <rect class="phys bx" x="530" y="44" width="160" height="36" rx="6"/><text class="t" x="542" y="67">X motor 1</text>
+  <rect class="phys bx" x="530" y="84" width="160" height="36" rx="6"/><text class="t" x="542" y="107">X motor 2</text>
+  <rect class="phys bx" x="530" y="124" width="160" height="36" rx="6"/><text class="t" x="542" y="147">Y motor</text>
+  <path class="w mot" d="M378 62 H530"/>
+  <path class="w mot" d="M378 102 H530"/>
+  <path class="w mot" d="M378 142 H530"/>
+  <text class="lab" x="440" y="56">4 wires each</text>
+  <text class="s" x="530" y="182">both X motors move the gantry</text><text class="s" x="530" y="195">along the belt; Y moves the nozzle</text>
+
+  <!-- Power supply -->
+  <rect class="pw bx" x="10" y="300" width="150" height="62" rx="7"/>
+  <text class="t" x="22" y="322">12 V power supply</text><text class="s" x="22" y="338">for the motors and</text><text class="s" x="22" y="351">the pump</text>
+  <path class="w v12" d="M60 300 V242 H208"/>
+  <text class="lab" x="66" y="236">+ and −</text>
+
+  <!-- L298N -->
+  <rect class="uno bx" x="250" y="330" width="230" height="100" rx="9"/>
+  <text class="t" x="262" y="414">L298N motor driver</text>
+  <text class="pin" x="342" y="350">ENA</text><text class="pin" x="390" y="350">IN1</text><text class="pin" x="436" y="350">IN2</text>
+  <text class="pin" x="262" y="372">+12V</text><text class="pin" x="262" y="388">GND</text>
+  <text class="pin" x="390" y="388">+5V</text>
+  <text class="pin" x="436" y="380">OUT1</text><text class="pin" x="436" y="394">OUT2</text>
+  <!-- signal and ground from shield -->
+  <path class="w sig" d="M352 270 V340"/>
+  <text class="lab" x="304" y="296">signal</text>
+  <path class="w gnd" d="M440 270 V340"/>
+  <text class="lab" x="446" y="296">GND</text>
+  <!-- IN1 tied to +5V on the board -->
+  <path class="w v5" d="M396 354 V378"/>
+  <!-- supply to L298N -->
+  <path class="w v12" d="M160 330 H210 V368 H258"/>
+  <path class="w gnd" d="M160 346 H200 V384 H258"/>
+  <text class="lab" x="166" y="324">+12V</text><text class="lab" x="166" y="360">−</text>
+  <!-- Pump -->
+  <rect class="phys bx" x="530" y="346" width="160" height="56" rx="7"/>
+  <text class="t" x="542" y="368">Peristaltic pump</text><text class="s" x="542" y="384">2 wires (DC motor)</text>
+  <path class="w mot" d="M480 374 H530"/>
+</svg>
+<figcaption>Colours: <b style="color:#c0392b">red</b> 12 V, <b>black</b> ground, <b style="color:#e08a1e">orange</b> the pump signal,
+<b style="color:#6274a8">blue</b> motor wires, dashed: a short wire on the L298N itself. The Pi and the Uno share the USB cable's ground.</figcaption>
+</figure>
+
+<div class="keep">
+<h3>The L298N, terminal by terminal</h3>
+<table class="whole">
+  <tr><th style="width:26%">L298N</th><th>Connect to</th></tr>
+  <tr><td><b>ENA</b></td><td>Pull its jumper off. Then a wire to the shield's <b>Z+</b> endstop pin (the signal pin, not the GND beside it).</td></tr>
+  <tr><td><b>IN1</b></td><td>The L298N's own <b>+5V</b> terminal</td></tr>
+  <tr><td><b>IN2</b></td><td>GND, for example the GND pin beside Z+ on the shield</td></tr>
+  <tr><td><b>+12V</b> / <b>GND</b></td><td>The 12 V supply's + and −. Also connect GND to a GND pin on the shield.</td></tr>
+  <tr><td><b>OUT1</b> / <b>OUT2</b></td><td>The pump's two wires. If it pumps backwards, swap them.</td></tr>
+  <tr><td><b>5V-EN jumper</b></td><td>Leave it on. It needs a supply of 12 V or less on +12V.</td></tr>
+</table>
+</div>
+
+
+
+<h2>One pancake, step by step</h2>
+<ol class="steps">
+  <li><b>Choose a design</b><span class="who">Pi</span><br>For example <code>heart</code>. Each design is a list of strokes in mm, centred on the pancake.</li>
+  <li><b>Turn it into points</b><span class="who">Pi · designs.py</span><br>Each stroke is split into points 2 mm apart: the heart becomes 82 points.</li>
+  <li><b>Look up the pump settings</b><span class="who">Pi · learn.py</span><br>One setting per point, between 0 and 1. The first pancake uses the same value everywhere (e.g. 0.75); later pancakes use what was learned.</li>
+  <li><b>Write G-code</b><span class="who">Pi · robot_grbl.py</span><br>One <code>G1</code> line per 2 mm piece, with that piece's pump setting, sent over USB one line at a time.</li>
+  <li><b>Move and pump</b><span class="who">Uno · GRBL</span><br>GRBL looks ahead up to 16 lines, plans the speed through them without stopping, steps the motors and sets the pump PWM.</li>
+  <li><b>Finish</b><span class="who">Pi</span><br>The pump stops, the nozzle returns to the centre, and the Pi tells the camera server "syrup done".</li>
+  <li><b>Photograph</b><span class="who">Pi · camera_server.py</span><br>The camera takes one photo. The display shows it with the topping circles, and the robot's code gets the same photo.</li>
+  <li><b>Measure and learn</b><span class="who">Pi · vision.py, learn.py</span><br>The line's width is measured at every point and compared with 5 mm. Where it was too wide, the pump setting goes down a little for the next pancake, and up where it was too thin. Saved in <code>pi/ilc/corrections/heart.json</code>.</li>
+</ol>
+
+<div class="keep"><h2>Where G-code fits: the heart's first lines</h2>
+<p>This is what <code>robot_grbl.py</code> actually sends for the heart (here with learned pump settings 0.72, 0.68 and 0.64 on pieces 2–4):</p>
+<pre class="gcode">G21                                <span class="c">units are mm</span>
+G90                                <span class="c">positions are from the centre, not "move by"</span>
+M5                                 <span class="c">pump off</span>
+G92 X0 Y0                          <span class="c">"the nozzle is at the pancake centre now"</span>
+G0 X0.000 Y23.230                  <span class="c">travel to the stroke's start, pump off</span>
+M3 S750                            <span class="c">pump on at 75%</span>
+G4 P0.15                           <span class="c">wait 0.15 s so the syrup is flowing</span>
+G1 X-1.694 Y22.160 F1200 S750      <span class="c">draw to the next point: 20 mm/s, pump 75%</span>
+G1 X-3.362 Y21.050 F1200 S720      <span class="c">same speed, pump 72%</span>
+G1 X-5.003 Y19.899 F1200 S680      <span class="c">pump 68%</span>
+G1 X-6.613 Y18.707 F1200 S640      <span class="c">pump 64%</span>
+...                                <span class="c">78 more G1 lines around the heart</span>
+G1 X0.000 Y23.230 F1200 S750       <span class="c">back at the start: the heart is closed</span>
+M5                                 <span class="c">pump off</span>
+G0 X0.000 Y0.000                   <span class="c">back to the centre for the next pancake</span></pre></div>
+
+<div class="keep">
+<h3>The words in a line</h3>
+<table class="whole">
+  <tr><th style="width:17%">Word</th><th>Meaning</th></tr>
+  <tr><td><code>G0</code></td><td>Move as fast as allowed. In laser mode (<code>$32=1</code>) the pump is always off during G0.</td></tr>
+  <tr><td><code>G1</code></td><td>Move in a straight line at speed F. This is the drawing move.</td></tr>
+  <tr><td><code>X</code> <code>Y</code></td><td>Where to go, in mm from the pancake centre</td></tr>
+  <tr><td><code>F</code></td><td>Speed in mm per <i>minute</i>: F1200 = 20 mm/s</td></tr>
+  <tr><td><code>S</code></td><td>Pump setting, 0–1000 (= 0–100%). It can change on every line without stopping, thanks to laser mode.</td></tr>
+  <tr><td><code>M3</code> / <code>M5</code></td><td>Pump on / off. GRBL calls it the "spindle", because it was made for milling machines.</td></tr>
+  <tr><td><code>G4 P0.15</code></td><td>Wait 0.15 seconds</td></tr>
+  <tr><td><code>$J=G91 X10</code></td><td>Jog: move 10 mm from where it is now (the <code>jog</code> command)</td></tr>
+  <tr><td><code>$100=160</code></td><td>A setting, not a move: X has 160 steps per mm. Saved on the Uno.</td></tr>
+</table>
+</div>
+
+<div class="keep">
+<h3>What GRBL does with one line</h3>
+<p>Take <code>G1 X-3.362 Y21.050 F1200 S720</code>, starting from X−1.694, Y22.160, with <code>$100</code> = <code>$101</code> = 160 steps/mm:</p>
+<table class="whole">
+  <tr><td style="width:36%">Distance to move</td><td>X: −1.668 mm, Y: −1.110 mm, 2.00 mm in a straight line</td></tr>
+  <tr><td>Motor steps</td><td>X: 267 steps (both X motors get the same pulses), Y: 178 steps</td></tr>
+  <tr><td>Time at 20 mm/s</td><td>0.10 s, so X steps at about 2,670 per second and Y at about 1,780, together, so the line is straight</td></tr>
+  <tr><td>Pump</td><td>D11 is on 72% of the time → the L298N switches 12 V to the pump 72% of the time → the pump runs at about 72% speed</td></tr>
+  <tr><td>Smoothness</td><td>GRBL has already read the next lines, so it doesn't slow down at this point unless the path turns sharply there</td></tr>
+</table>
+<p class="small">Steps per mm for a GT2 belt on a 20-tooth pulley: 200 steps per turn × 32 microsteps ÷ 40 mm per turn = 160.</p>
+</div>
+
+<h2>Once, when setting up</h2>
+<ol>
+  <li>Wire the shield, drivers, motors, L298N and pump (page 2), and set the driver current (<code>pi/ROBOT.md</code>, section 1).</li>
+  <li><b>Upload GRBL to the Uno</b> (next page).</li>
+  <li>Enter the GRBL settings: <code>$32=1</code>, <code>$30=1000</code>, <code>$1=255</code>, speeds, acceleration (<code>ROBOT.md</code>, section 4).</li>
+  <li>Measure steps per mm with <code>jog 100 0</code> and a ruler, and correct <code>$100</code> / <code>$101</code>.</li>
+  <li>Check the directions against the camera picture: +x is right, +y is down in the picture. Fix with <code>$3</code>.</li>
+  <li>Find a pump setting and speed that give about a 5 mm line: <code>draw heart --flow 0.75 --speed 20</code>.</li>
+  <li>Calibrate the camera: <code>dots</code>, then <code>python3 pi/ilc/robot_loop.py calibrate</code>.</li>
+</ol>
+<h3>Every pancake</h3>
+<ol>
+  <li>Put a pancake on the marked spot. The nozzle should be over its centre, where the last run left it.</li>
+  <li>Run <code>python3 pi/robot_grbl.py pancake heart --flow 0.75</code>. It draws, photographs and learns.</li>
+  <li>The customer adds toppings on the display's circles.</li>
+  <li>Every few pancakes, check progress with <code>python3 pi/ilc/robot_loop.py status</code>.</li>
+</ol>
+<div class="box note"><b class="t">Running it by hand</b>
+<p>Everything above is a command run on the Pi over SSH. You can also type G-code directly, which is useful for testing
+the motors without any of the Python: <code>python3 pi/robot_grbl.py send 'G1 X20 Y0 F600'</code>.</p></div>
+
+<div class="tight"><h2 class="pb">Upload GRBL to the Uno</h2>
+<p>This is done once. These steps run on the Raspberry Pi over SSH, so you don't need the Arduino IDE.
+The Uno only needs its USB cable to the Pi; the shield's 12–24 V power can stay off.</p>
+
+<h3><span class="num">1</span>Install the tools</h3>
+<p>A compiler for the Uno's chip (<code>gcc-avr</code>), its library, and the uploader (<code>avrdude</code>):</p>
+<pre>sudo apt install -y gcc-avr avr-libc avrdude make python3-serial</pre>
+
+<h3><span class="num">2</span>Download and build GRBL</h3>
+<pre>cd ~ && git clone --depth 1 https://github.com/gnea/grbl.git</pre>
+<pre>cd ~/grbl && make</pre>
+<p>It should end by showing a size like <code>29738</code> under "text" (it fits in the Uno's 32 KB) and create <code>grbl.hex</code>.</p>
+
+<h3><span class="num">3</span>Find the Uno</h3>
+<pre>ls /dev/ttyACM* /dev/ttyUSB*</pre>
+<p>A genuine Uno shows as <code>/dev/ttyACM0</code>. Many clones show as <code>/dev/ttyUSB0</code>; use that name below instead.
+If nothing shows, try another USB cable: some cables only carry power.</p>
+
+<h3><span class="num">4</span>Upload</h3>
+<pre>avrdude -p atmega328p -c arduino -P /dev/ttyACM0 -b 115200 -D -U flash:w:grbl.hex:i</pre>
+<p>It should end with <code>avrdude done. Thank you.</code>. This replaces whatever sketch was on the Uno.</p>
+<table class="whole">
+  <tr><th style="width:42%">If you see</th><th>Do this</th></tr>
+  <tr><td><code>not in sync</code> or <code>programmer is not responding</code></td><td>Many clones have an older bootloader: run the same command with <code>-b 57600</code> instead of <code>-b 115200</code>.</td></tr>
+  <tr><td><code>Permission denied</code> on the port</td><td><code>sudo usermod -aG dialout $USER</code>, then log out and back in (<code>exit</code>, then SSH again).</td></tr>
+  <tr><td><code>Device or resource busy</code></td><td>Something else has the port open, such as a running <code>robot_grbl.py</code>. Stop it and try again.</td></tr>
+</table>
+
+<h3><span class="num">5</span>Check it answers</h3>
+<pre>python3 -m serial.tools.miniterm /dev/ttyACM0 115200</pre>
+<p>Press Enter twice: it should print <code>Grbl 1.1h ['$' for help]</code>. Leave with <b>Ctrl+]</b>, then check the settings:</p>
+<pre>cd ~/pancakedecoratorbot && python3 pi/robot_grbl.py check</pre>
+
+<div class="box tip"><b class="t">Alternative: from a laptop with the Arduino IDE</b>
+<p>Download GRBL (github.com/gnea/grbl → Code → Download ZIP) and unzip it. Copy the inner <code>grbl</code> folder (not <code>grbl-master</code>)
+into <code>~/Arduino/libraries/</code>. In the IDE: <b>File → Examples → grbl → grblUpload</b>, board <b>Arduino Uno</b>, then <b>Upload</b>.
+Then plug the Uno into the Pi and run <code>check</code>.</p></div></div>
+</body></html>
