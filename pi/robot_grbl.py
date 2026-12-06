@@ -57,17 +57,31 @@ class Grbl:
         return line.decode(errors="replace").strip() if line else ""
 
     def _wait_banner(self, wait=3.0):
-        end = time.time() + wait
-        version = None
-        while time.time() < end:
-            line = self._readline()
-            if line.startswith("Grbl"):
-                version = line
-            elif line == "ok" and version:
-                break
+        """Wait for GRBL's "Grbl 1.1x" line. Most Unos restart when the port opens and print it; some
+        clones don't restart, so if it doesn't come, a soft reset (Ctrl-X) makes GRBL print it again."""
+        heard = []
+        version = self._read_banner(wait, heard)
+        if not version:
+            self.ser.write(b"\x18")               # GRBL soft reset: prints the banner again
+            version = self._read_banner(wait, heard)
         self.ser.reset_input_buffer()
         if not version:
-            raise GrblError("no answer from GRBL: is the Uno plugged in, and is GRBL uploaded to it?")
+            said = " | ".join(heard[:5]) if heard else "nothing at all"
+            raise GrblError("no answer from GRBL: is the Uno plugged in, and is GRBL uploaded to it? "
+                            f"The Uno said: {said}")
+        return version
+
+    def _read_banner(self, wait, heard):
+        end, version = time.time() + wait, None
+        while time.time() < end:
+            line = self._readline()
+            if line:
+                heard.append(line)
+            if line.startswith("Grbl"):
+                version = line
+                end = min(end, time.time() + 0.5)  # collect the oks that follow, then stop
+            elif line == "ok" and version:
+                break
         return version
 
     def send(self, line):

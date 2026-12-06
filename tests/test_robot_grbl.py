@@ -171,6 +171,33 @@ class Silent:
     def reset_input_buffer(self): pass
 
 
+class NoRestart(FakeGrbl):
+    """A clone Uno that doesn't restart when the port opens: GRBL only prints its banner after Ctrl-X."""
+    def __init__(self):
+        super().__init__()
+        self.out = []
+
+    def write(self, data):
+        if data == b"\x18":
+            self.out.append(b"Grbl 1.1h ['$' for help]\r\n")
+            return
+        super().write(data)
+
+
+check(Grbl(ser=NoRestart(), timeout=1).version.startswith("Grbl 1.1"), "an Uno that doesn't restart: Ctrl-X brings the banner")
+
+
+class Other(Silent):
+    def __init__(self): self.out = [b"Hello from a sketch\r\n"]
+    def readline(self): return self.out.pop(0) if self.out else b""
+
+
+try:
+    Grbl(ser=Other(), timeout=0.2)
+    check(False, "something other than GRBL: the error shows what the Uno said")
+except GrblError as e:
+    check("Hello from a sketch" in str(e), "something other than GRBL: the error shows what the Uno said")
+
 try:
     Grbl(ser=Silent(), timeout=0.2)
     check(False, "no Arduino gives a clear message")
