@@ -105,7 +105,7 @@ decides <i>how to move the motors</i>. G-code is the language between them: plai
   <rect class="uno b" x="416" y="146" width="125" height="66" rx="7"/>
   <text class="t" x="426" y="166">3× DRV8825</text><text class="s" x="426" y="182">X, A (copy of X), Y</text><text class="s" x="426" y="196">step/dir → coil current</text>
   <rect class="uno b" x="551" y="146" width="125" height="66" rx="7"/>
-  <text class="t" x="561" y="166">MOSFET module</text><text class="s" x="561" y="182">switches the pump's</text><text class="s" x="561" y="196">12 V supply</text>
+  <text class="t" x="561" y="166">L298N driver</text><text class="s" x="561" y="182">switches the pump's</text><text class="s" x="561" y="196">12 V on and off</text>
   <path class="ln" d="M478 98 V144" marker-end="url(#a)"/><text class="lab" x="484" y="126">STEP/DIR</text>
   <path class="ln" d="M613 98 V144" marker-end="url(#a)"/><text class="lab" x="619" y="126">PWM, pin D11</text>
 
@@ -138,14 +138,119 @@ decides <i>how to move the motors</i>. G-code is the language between them: plai
   <tr><td><b>GRBL on the Uno</b><br><span class="small">ready-made firmware</span></td>
       <td>Turning each G-code line into motor steps and a pump PWM signal, with smooth acceleration and both X motors in step.</td>
       <td>Pancakes, designs, the camera</td></tr>
-  <tr><td><b>CNC Shield, drivers, MOSFET</b><br><span class="small">hardware</span></td>
+  <tr><td><b>CNC Shield, DRV8825s, L298N</b><br><span class="small">hardware</span></td>
       <td>Turning the Uno's 5 V signals into motor current and pump power.</td>
       <td>Anything at all: they just follow signals</td></tr>
 </table>
 <p>Because G-code is the only link, each side can be tested on its own: the Pi's code against a fake GRBL
 (<code>tests/test_robot_grbl.py</code>), and the motors by typing G-code by hand.</p>
 
-<h2 class="pb">One pancake, step by step</h2>
+<h2 class="pb">How it's wired</h2>
+<div class="box note"><b class="t">Why the pump needs a driver at all</b>
+<p>An Arduino pin is a <i>signal</i>: 5 V, with at most about 0.04 A. The pump's motor needs <i>power</i>: 12 V and a few hundred mA,
+about 10 to 25 times what a pin can give. Connected straight to a pin, it wouldn't turn, and could damage the Uno.
+A driver is a switch that a small signal can control: the pin says when, and the driver lets the 12 V supply's current through to the pump.
+The DRV8825s do the same job for the stepper motors. GRBL turns the pin on and off thousands of times a second (PWM),
+so the share of time it's on sets the pump's speed: <code>S720</code> means on 72% of the time.</p></div>
+<figure>
+<svg viewBox="0 0 700 440" width="100%" role="img" aria-label="Wiring diagram">
+  <style>
+    .bx{stroke-width:1.2}
+    .pi{fill:#fbf0e2;stroke:#d9a77a}
+    .uno{fill:#eaf0fa;stroke:#8ea4cf}
+    .sl{fill:#fff;stroke:#8ea4cf}
+    .em{fill:#f6f4f0;stroke:#cdbfa9;stroke-dasharray:4 3}
+    .phys{fill:#edf6ef;stroke:#8cbf9c}
+    .pw{fill:#fdeceb;stroke:#d98b84}
+    .t{font-size:12px;font-weight:700;fill:#22201c}
+    .s{font-size:10px;fill:#5d5448}
+    .pin{font-size:10px;font-weight:700;fill:#2b2620}
+    .lab{font-size:9.5px;fill:#6d6456}
+    .w{fill:none;stroke-width:2.2;stroke-linejoin:round}
+    .usb{stroke:#6d6456}
+    .mot{stroke:#6274a8}
+    .v12{stroke:#c0392b}
+    .gnd{stroke:#2b2620}
+    .sig{stroke:#e08a1e}
+    .v5{stroke:#d35400;stroke-dasharray:5 3}
+  </style>
+
+  <!-- Pi -->
+  <rect class="pi bx" x="10" y="38" width="140" height="60" rx="7"/>
+  <text class="t" x="22" y="60">Raspberry Pi</text><text class="s" x="22" y="76">own USB-C power</text><text class="s" x="22" y="89">supply</text>
+  <path class="w usb" d="M150 68 H196"/><text class="lab" x="157" y="61">USB</text>
+
+  <!-- Shield -->
+  <rect class="uno bx" x="196" y="20" width="270" height="262" rx="9"/>
+  <text class="t" x="208" y="38">Arduino Uno + CNC Shield V3</text>
+  <rect class="sl bx" x="208" y="48" width="170" height="28" rx="5"/><text class="pin" x="218" y="66">X slot · DRV8825</text>
+  <rect class="sl bx" x="208" y="88" width="170" height="28" rx="5"/><text class="pin" x="218" y="106">A slot · DRV8825 (copies X)</text>
+  <rect class="sl bx" x="208" y="128" width="170" height="28" rx="5"/><text class="pin" x="218" y="146">Y slot · DRV8825</text>
+  <rect class="em bx" x="208" y="168" width="170" height="28" rx="5"/><text class="s" x="218" y="186">Z slot · empty</text>
+  <rect class="sl bx" x="208" y="214" width="112" height="56" rx="5"/>
+  <text class="pin" x="216" y="232">Power in</text><text class="s" x="216" y="247">blue screw terminal</text><text class="s" x="216" y="261">12–24 V</text>
+  <rect class="sl bx" x="330" y="214" width="126" height="56" rx="5"/>
+  <text class="pin" x="338" y="232">Endstop pins</text><text class="s" x="338" y="247">Z+ (D11) = pump</text><text class="s" x="338" y="261">signal, GND beside it</text>
+
+  <!-- Motors -->
+  <rect class="phys bx" x="530" y="44" width="160" height="36" rx="6"/><text class="t" x="542" y="67">X motor 1</text>
+  <rect class="phys bx" x="530" y="84" width="160" height="36" rx="6"/><text class="t" x="542" y="107">X motor 2</text>
+  <rect class="phys bx" x="530" y="124" width="160" height="36" rx="6"/><text class="t" x="542" y="147">Y motor</text>
+  <path class="w mot" d="M378 62 H530"/>
+  <path class="w mot" d="M378 102 H530"/>
+  <path class="w mot" d="M378 142 H530"/>
+  <text class="lab" x="440" y="56">4 wires each</text>
+  <text class="s" x="530" y="182">both X motors move the gantry</text><text class="s" x="530" y="195">along the belt; Y moves the nozzle</text>
+
+  <!-- Power supply -->
+  <rect class="pw bx" x="10" y="300" width="150" height="62" rx="7"/>
+  <text class="t" x="22" y="322">12 V power supply</text><text class="s" x="22" y="338">for the motors and</text><text class="s" x="22" y="351">the pump</text>
+  <path class="w v12" d="M60 300 V242 H208"/>
+  <text class="lab" x="66" y="236">+ and −</text>
+
+  <!-- L298N -->
+  <rect class="uno bx" x="250" y="330" width="230" height="100" rx="9"/>
+  <text class="t" x="262" y="414">L298N motor driver</text>
+  <text class="pin" x="342" y="350">ENA</text><text class="pin" x="390" y="350">IN1</text><text class="pin" x="436" y="350">IN2</text>
+  <text class="pin" x="262" y="372">+12V</text><text class="pin" x="262" y="388">GND</text>
+  <text class="pin" x="390" y="388">+5V</text>
+  <text class="pin" x="436" y="380">OUT1</text><text class="pin" x="436" y="394">OUT2</text>
+  <!-- signal and ground from shield -->
+  <path class="w sig" d="M352 270 V340"/>
+  <text class="lab" x="304" y="296">signal</text>
+  <path class="w gnd" d="M440 270 V340"/>
+  <text class="lab" x="446" y="296">GND</text>
+  <!-- IN1 tied to +5V on the board -->
+  <path class="w v5" d="M396 354 V378"/>
+  <!-- supply to L298N -->
+  <path class="w v12" d="M160 330 H210 V368 H258"/>
+  <path class="w gnd" d="M160 346 H200 V384 H258"/>
+  <text class="lab" x="166" y="324">+12V</text><text class="lab" x="166" y="360">−</text>
+  <!-- Pump -->
+  <rect class="phys bx" x="530" y="346" width="160" height="56" rx="7"/>
+  <text class="t" x="542" y="368">Peristaltic pump</text><text class="s" x="542" y="384">2 wires (DC motor)</text>
+  <path class="w mot" d="M480 374 H530"/>
+</svg>
+<figcaption>Colours: <b style="color:#c0392b">red</b> 12 V, <b>black</b> ground, <b style="color:#e08a1e">orange</b> the pump signal,
+<b style="color:#6274a8">blue</b> motor wires, dashed: a short wire on the L298N itself. The Pi and the Uno share the USB cable's ground.</figcaption>
+</figure>
+
+<div class="keep">
+<h3>The L298N, terminal by terminal</h3>
+<table class="whole">
+  <tr><th style="width:26%">L298N</th><th>Connect to</th></tr>
+  <tr><td><b>ENA</b></td><td>Pull its jumper off. Then a wire to the shield's <b>Z+</b> endstop pin (the signal pin, not the GND beside it).</td></tr>
+  <tr><td><b>IN1</b></td><td>The L298N's own <b>+5V</b> terminal</td></tr>
+  <tr><td><b>IN2</b></td><td>GND, for example the GND pin beside Z+ on the shield</td></tr>
+  <tr><td><b>+12V</b> / <b>GND</b></td><td>The 12 V supply's + and −. Also connect GND to a GND pin on the shield.</td></tr>
+  <tr><td><b>OUT1</b> / <b>OUT2</b></td><td>The pump's two wires. If it pumps backwards, swap them.</td></tr>
+  <tr><td><b>5V-EN jumper</b></td><td>Leave it on. It needs a supply of 12 V or less on +12V.</td></tr>
+</table>
+</div>
+
+
+
+<h2>One pancake, step by step</h2>
 <ol class="steps">
   <li><b>Choose a design</b><span class="who">Pi</span><br>For example <code>heart</code>. Each design is a list of strokes in mm, centred on the pancake.</li>
   <li><b>Turn it into points</b><span class="who">Pi · designs.py</span><br>Each stroke is split into points 2 mm apart: the heart becomes 82 points.</li>
@@ -198,7 +303,7 @@ G0 X0.000 Y0.000                   <span class="c">back to the centre for the ne
   <tr><td style="width:36%">Distance to move</td><td>X: −1.668 mm, Y: −1.110 mm, 2.00 mm in a straight line</td></tr>
   <tr><td>Motor steps</td><td>X: 267 steps (both X motors get the same pulses), Y: 178 steps</td></tr>
   <tr><td>Time at 20 mm/s</td><td>0.10 s, so X steps at about 2,670 per second and Y at about 1,780, together, so the line is straight</td></tr>
-  <tr><td>Pump</td><td>PWM on pin D11 at 72% → MOSFET module → the pump runs at about 72% speed</td></tr>
+  <tr><td>Pump</td><td>D11 is on 72% of the time → the L298N switches 12 V to the pump 72% of the time → the pump runs at about 72% speed</td></tr>
   <tr><td>Smoothness</td><td>GRBL has already read the next lines, so it doesn't slow down at this point unless the path turns sharply there</td></tr>
 </table>
 <p class="small">Steps per mm for a GT2 belt on a 20-tooth pulley: 200 steps per turn × 32 microsteps ÷ 40 mm per turn = 160.</p>
@@ -206,7 +311,7 @@ G0 X0.000 Y0.000                   <span class="c">back to the centre for the ne
 
 <h2>Once, when setting up</h2>
 <ol>
-  <li>Wire the shield, drivers, motors and pump, and set the driver current (<code>pi/ROBOT.md</code>, section 1).</li>
+  <li>Wire the shield, drivers, motors, L298N and pump (page 2), and set the driver current (<code>pi/ROBOT.md</code>, section 1).</li>
   <li><b>Upload GRBL to the Uno</b> (next page).</li>
   <li>Enter the GRBL settings: <code>$32=1</code>, <code>$30=1000</code>, <code>$1=255</code>, speeds, acceleration (<code>ROBOT.md</code>, section 4).</li>
   <li>Measure steps per mm with <code>jog 100 0</code> and a ruler, and correct <code>$100</code> / <code>$101</code>.</li>
