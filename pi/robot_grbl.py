@@ -3,7 +3,7 @@
 
 The Pi sends G-code over USB. GRBL moves the two X motors (one on the X slot, one on the A slot
 cloning X) and the Y motor, and runs the peristaltic pump with the spindle PWM output (pin D11,
-the shield's Z+ endstop pin) through an L298N motor driver board. Wiring and GRBL settings: pi/ROBOT.md.
+the shield's Z+ endstop pin) through a MOSFET module. Wiring and GRBL settings: pi/ROBOT.md.
 
 Position: there are no endstops, so wherever the nozzle is when a command starts is taken as the
 pancake centre (x=0, y=0). Jog the nozzle over the centre first; every drawing command returns
