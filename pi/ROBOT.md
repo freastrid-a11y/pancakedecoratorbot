@@ -142,19 +142,35 @@ There are no endstop switches, so **the nozzle's position when a command starts 
    python3 pi/robot_grbl.py pump 5
    ```
 
-3. Draw a 60 mm square **without syrup**. Check that the X motors move together, the corners are square, and it returns to the start:
+3. Test the motors **without syrup**. Each axis goes 20 mm out and back in both directions at 5, 20 and 50 mm/s, then both axes move together corner to corner. The pump stays off the whole time, and the nozzle should end exactly where it started:
+
+   ```bash
+   python3 pi/robot_grbl.py motors
+   ```
+
+   Watch for:
+   - **Both X motors turning together**, with the belt staying tight on both sides. If one fights the other, see "The second X motor" in the wiring section.
+   - **Directions:** `X +` should move right in the camera picture and `Y +` down. If not, change `$3`.
+   - **Skipping:** a clicking or grinding sound, or the nozzle not coming back to its pen mark, means lost steps. Lower `$120`/`$121` (acceleration) or `$110`/`$111` (top speed), or raise the driver current a little.
+   - **Hot motors or drivers:** warm is fine, too hot to touch for a few seconds means the current limit is too high.
+
+   [MOTOR_TESTING.md](../MOTOR_TESTING.md) walks through this in stages, from the first power-on to measuring accuracy.
+
+   Options: `motors 40` for 40 mm each way, `--axes x` or `--axes y` for one axis, `--speeds 5,10` for other speeds, and `--step` to press Enter before each move so you can watch them one at a time.
+
+4. Draw a 60 mm square **without syrup**. Check that the X motors move together, the corners are square, and it returns to the start:
 
    ```bash
    python3 pi/robot_grbl.py square 60
    ```
 
-4. Draw a heart with syrup, on paper or a pancake. Adjust `--flow` (pump 0–1) and `--speed` (mm/s) until the line is roughly 5 mm wide:
+5. Draw a heart with syrup, on paper or a pancake. Adjust `--flow` (pump 0–1) and `--speed` (mm/s) until the line is roughly 5 mm wide:
 
    ```bash
    python3 pi/robot_grbl.py draw heart --flow 0.75 --speed 20
    ```
 
-5. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
+6. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
 
    ```bash
    python3 pi/robot_grbl.py dots
@@ -164,7 +180,7 @@ There are no endstop switches, so **the nozzle's position when a command starts 
    python3 pi/ilc/robot_loop.py calibrate
    ```
 
-6. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 4:
+7. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 4:
 
    ```bash
    python3 pi/robot_grbl.py pancake heart --flow 0.75
@@ -199,4 +215,4 @@ Keeping one program running like this also avoids a small delay: opening the USB
 python3 tests/test_robot_grbl.py
 ```
 
-This checks the G-code against a fake GRBL: the path, the pump setting at every point, speed mode, the calibration dots, and errors.
+This checks the G-code against a fake GRBL: the path, the motor test, the pump setting at every point, speed mode, the calibration dots, and errors.
