@@ -31,4 +31,12 @@ def snapshot(base=DEFAULT_URL, timeout=5.0):
 
 
 if __name__ == "__main__":
-    print("syrup done signal #%d sent" % syrup_done(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_URL))
+    url = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_URL
+    try:
+        print("syrup done signal #%d sent" % syrup_done(url))
+    except OSError as e:                     # URLError, connection refused, timeout
+        sys.exit(f"Could not reach the camera server at {url} ({getattr(e, 'reason', e)}).\n"
+                 "This script is a client: start the camera server first, e.g. "
+                 "python3 pi/camera_server.py --camera file,\n"
+                 "or give the address of the computer it runs on, e.g. "
+                 "python3 pi/robot_client.py http://raspberrypi.local:8000")
