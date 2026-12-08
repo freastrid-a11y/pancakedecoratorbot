@@ -1,0 +1,13 @@
+measurement,expected_result,measured_value,unit,notes
+X2 shield-facing contacts 1-2,finite winding resistance,,ohm,
+X2 shield-facing contacts 1-3,OL/open,,ohm or OL,
+X2 shield-facing contacts 1-4,OL/open,,ohm or OL,
+X2 shield-facing contacts 2-3,OL/open,,ohm or OL,
+X2 shield-facing contacts 2-4,OL/open,,ohm or OL,
+X2 shield-facing contacts 3-4,finite winding resistance,,ohm,
+X driver VREF,record actual value,,V,
+Y driver VREF,record actual value,,V,
+A driver VREF,record actual value,,V,
+X1 one-way test,steady rotation,,,not yet run
+X2 one-way test,steady rotation,,,not yet run
+Y one-way test,steady rotation,,,not yet run
