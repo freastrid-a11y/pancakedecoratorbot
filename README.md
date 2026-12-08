@@ -1,5 +1,11 @@
 # Pancake Topping Guide
 
+**Current motor bench work:** read [START_HERE_X2.md](START_HERE_X2.md) first.
+The 8 December resistance readings show a different coil order on X2's cable.
+Use the root-level `pancake_hardware_test.py` for the Windows/Uno bench tests.
+Correct the cable and remeasure it before movement. The camera/drawing workflow
+below is a later integration stage.
+
 The display software for our pancake decorator robot. The robot draws a design in chocolate syrup (or any flat sauce). An overhead camera photographs the pancake. This screen then shows the user where to put the other toppings around the syrup.
 
 The goal is the **IKEA effect**: the robot does the hard part, and the user gets a small finishing job they can't fail at, which makes the pancake feel like theirs.
