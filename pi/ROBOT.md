@@ -1,5 +1,12 @@
 # The robot's motors and pump
 
+**For the current unassembled robot and X2 jitter, use
+[START_HERE_X2.md](../START_HERE_X2.md).** It records the measured cable fault,
+the current motor assignments, and the low-speed Windows bench commands. The
+remaining drawing, camera and pump examples describe a later assembled system.
+Do not copy their speed, holding-current or generic motor-current examples into
+the current bench test. Run the root-level bench utility's `check` instead.
+
 The motors are driven by an **Arduino Uno** with a **CNC Shield V3** and **DRV8825** drivers, running **GRBL 1.1**. GRBL is the standard firmware for this board: it turns G-code into motor steps, moves both axes together in straight lines with smooth acceleration, and runs the pump with a PWM output.
 
 The Raspberry Pi does everything else. `pi/robot_grbl.py` sends the G-code over USB. [docs/robot-workflow.pdf](../docs/robot-workflow.pdf) explains the whole flow, from a design to G-code to motor steps.
@@ -28,7 +35,7 @@ Each 2 mm piece of the path is one line, for example `G1 X12.400 Y-3.100 F1200 S
 **The second X motor (A slot):** the shield has jumpers next to the A slot that choose which axis A copies. Set both of them (STEP and DIR) to **X**. Check the labels printed on your board. Both X motors then always get exactly the same steps.
 - If the two X motors turn in opposite directions and fight each other, turn the power off and swap the two wires of **one coil** on **one** of the motors. The two wires of a coil are the pair that makes the shaft hard to turn when you touch their ends together.
 
-**Motor current:** set each driver's current limit before running the motors for long. Measure the voltage between the adjusting screw and GND with the power on. Current limit = 2 × that voltage, so 0.5 V gives 1.0 A. Set it to about 70% of the motor's rated current: for a 1.5 A NEMA 17, about 0.5 V.
+**Motor current:** identify the carrier's documented VREF point and sense-resistor values before measuring. For a DRV8825 with 0.100-ohm sense resistors, the nominal peak current limit is `VREF / (5 * 0.100) = 2 * VREF`. This is not the motor's rated current. The exact current ratings of Bruce's three motor variants remain unconfirmed. Record each existing VREF and follow the current bench guide. Do not raise current to compensate for X2's mixed-coil cable. Carrier measurement points vary, so do not assume every adjusting screw is VREF.
 
 **Power:** 12–24 V into the shield's blue screw terminal (check + and −). The Uno itself gets its power from the Pi's USB cable.
 
