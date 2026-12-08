@@ -17,6 +17,67 @@ It loads a Google Font (Fredoka) if you're online. Offline, it falls back to the
 
 On the robot, run the camera server instead (see [Camera setup](#camera-setup)). It serves the same page at http://raspberrypi.local:8000.
 
+## LLM orders and SVG previews
+
+`pancake.py` interprets a customer's request with Gemini and saves an SVG preview.
+`prompt.txt` defines the supported designs: short English lettering, at most one
+heart or smiley, and rounded or block styles. No model training is needed.
+
+From the repository folder, run these commands in **PowerShell / a terminal**
+(the commands are not Python file contents):
+
+```powershell
+python -m pip install -r requirements-llm.txt
+python .\pancake.py
+```
+
+Paste your own Gemini API key at the hidden `Gemini API key:` prompt and press
+Enter. No characters appear while entering it. Never put a key in the Python
+file, the prompt, or a commit. Then enter an order such as
+`Birthday pancake for Ann-Marie with a heart.`
+
+Each order gets its own file in `previews/<unique-run-id>/`. Opening the SVG in a
+browser shows the customer preview. Single-order runs also update
+`pancake-preview.svg`, so it never keeps showing an earlier successful design
+after the current order needs clarification or fails. These generated files are
+ignored by git.
+
+```powershell
+Invoke-Item .\pancake-preview.svg
+python .\pancake.py --test
+```
+
+`--test` sends **eight real API requests** and saves `01.svg` through `08.svg`
+in the printed preview folder. Check both the returned JSON and the SVGs:
+
+| Request | Expected result |
+|---|---|
+| Heart without writing | Heart, no text |
+| Smiley, no heart or words | Smiley only |
+| Exact `BOB` plus a heart | Text and one icon |
+| Birthday for Ann-Marie plus a heart | `Happy birthday, Ann-Marie` and a heart |
+| Exact `Happy graduation, Bob!` | Preserve capitalization and punctuation |
+| Heart corrected to smiley | Smiley only |
+| Heart and smiley | Clarification card: choose one icon |
+| Exact Chinese lettering | Unsupported card: ask about English lettering |
+
+Clarification, unsupported requests, and API/response failures receive SVG
+**status cards**, rather than a drawable design. A failed request does not stop
+the rest of the batch. `--test` is a manual live check, not an automated accuracy
+score; API quotas and billing apply to the selected project. To choose another
+model available to your key, pass `--model YOUR_MODEL_ID`. The default preserves
+the model ID used in the original prototype.
+
+Offline regression checks use mocked Gemini responses and make no API calls:
+
+```powershell
+python tests/test_llm.py
+```
+
+The SVG is a customer preview. Its pancake background is not a robot path, and
+its text uses fonts rather than nozzle trajectories. Connecting lettering and
+icons to G-code, millimetres, and ILC remains a separate integration step.
+
 ## Using it
 
 | Panel | What it does |
