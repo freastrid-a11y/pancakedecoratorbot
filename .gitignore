@@ -4,3 +4,8 @@ __pycache__/
 .DS_Store
 pi/ilc/calibration.json
 pi/ilc/corrections/
+
+# Generated LLM customer previews
+previews/
+pancake-preview.svg
+.pancake-preview-*.svg
