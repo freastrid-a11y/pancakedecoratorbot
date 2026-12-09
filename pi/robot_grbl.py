@@ -232,6 +232,12 @@ class Robot:
     def _s(self, flow):
         return int(round(min(max(flow, 0.0), 1.0) * self.c.s_max))
 
+    def _pump_on(self, s):
+        """Pump on at S, also while standing still. In laser mode ($32=1) GRBL only gives M3 its power
+        in G1 mode: after a G0 (or at start-up), a plain "M3 S..." leaves the pump off until the next
+        G1 move. "G1" with no position switches the mode without moving."""
+        self.g.send(f"G1 F{self.c.travel * 60:.0f} M3 S{s}")
+
     def _travel(self, p):
         self.g.send(f"G0 {self._xy(p)}")       # G0 always runs with the pump off in laser mode
 
@@ -244,7 +250,7 @@ class Robot:
                 continue
             self._travel(pts[0])
             first_f = cmd[0] if control == "flow" else self.c.flow
-            self.g.send(f"M3 S{self._s(first_f)}")
+            self._pump_on(self._s(first_f))
             if self.c.prime_s > 0:
                 self.g.send(f"G4 P{self.c.prime_s:.2f}")   # start the pump just before moving
             for i in range(1, len(pts)):
@@ -262,14 +268,14 @@ class Robot:
         s = self._s(self.c.flow if flow is None else flow)
         for p in dots_mm:
             self._travel(p)
-            self.g.send(f"M3 S{s}")
+            self._pump_on(s)
             self.g.send(f"G4 P{self.c.dot_s:.2f}")
             self.g.send("M5")
         self._travel((0.0, 0.0))
         self.g.wait_idle()
 
     def pump(self, seconds, flow=1.0):
-        self.g.send(f"M3 S{self._s(flow)}")
+        self._pump_on(self._s(flow))
         self.g.send(f"G4 P{seconds:.2f}")
         self.g.send("M5")
         self.g.wait_idle()
