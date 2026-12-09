@@ -302,7 +302,21 @@ This checks a whole drawing's moves with the camera watching, before any syrup i
    python3 pi/robot_grbl.py jog 5 0
    ```
 
-   **From here on, wherever the nozzle is when a command starts is the pancake centre.** Every drawing command returns there at the end. Don't move the gantry by hand between runs; if you do, centre it again.
+   Once it's right over the centre, save that position:
+
+   ```bash
+   python3 pi/robot_grbl.py center set
+   ```
+
+   From then on, whenever you've jogged away (to fill the pump, to clean the nozzle, or to test a move), this brings the nozzle back to the saved centre:
+
+   ```bash
+   python3 pi/robot_grbl.py center
+   ```
+
+   It remembers every `jog` since `center set`. It can't follow the gantry being pushed by hand, a drawing stopped halfway (Ctrl-C or an error), or a move typed with `send`. After any of those it says it doesn't know where the nozzle is: jog it back over the centre by eye and run `center set` again.
+
+   **Drawings are centred on wherever the nozzle is when they start**, and every drawing returns there at the end. If you start one away from the saved centre, it warns you first: run `center`, then draw again.
 
 2. Draw a 60 mm square with the pump off:
 
@@ -326,7 +340,7 @@ This checks a whole drawing's moves with the camera watching, before any syrup i
 
 Now find the pump setting and speed that give a good line, about **5 mm wide**. Use paper, not pancakes: it's cheap and you can measure the line with a ruler.
 
-1. Put a sheet of white paper on the plate, taped down. Check the nozzle is still centred.
+1. Put a sheet of white paper on the plate, taped down. Bring the nozzle back to the centre with `python3 pi/robot_grbl.py center`.
 2. Draw the heart with the default settings (pump 75%, 20 mm/s):
 
    ```bash
@@ -393,7 +407,7 @@ The whole thing, start to finish. Ideally ask someone who hasn't seen the robot 
 - [ ] Under the pancake photo, *Take the photo when the robot says the syrup is done* is ticked
 - [ ] **Pancake diameter** set to the real pancake's size
 - [ ] Toppings chosen under *Toppings*, and a layout under *Layout* (start with *Hug the syrup*)
-- [ ] Nozzle centred, tube full of syrup
+- [ ] Nozzle at the centre (`python3 pi/robot_grbl.py center`), tube full of syrup
 
 **Run it:**
 
@@ -433,7 +447,7 @@ The whole thing, start to finish. Ideally ask someone who hasn't seen the robot 
 
 Each `pancake` run learns from the last one for that design. Most of the improvement comes in the first 3 pancakes.
 
-1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself, so it should be), and run the same command as stage 10:
+1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself; `center` brings it back if you jogged it), and run the same command as stage 10:
 
    ```bash
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 pancake heart

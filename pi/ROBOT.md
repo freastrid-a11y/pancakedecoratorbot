@@ -134,12 +134,20 @@ Run `axes` again whenever the camera is moved or turned, `$3` changes or a motor
 
 There are no endstop switches, so **the nozzle's position when a command starts is the pancake centre**. Every drawing command returns there at the end. Don't move the gantry by hand between runs.
 
+GRBL can't remember the centre either: opening the USB port restarts the Uno. So `robot_grbl.py` remembers it in `pi/robot_position.json`. `center set` saves where the nozzle is now as the centre, every `jog` after that is added up, and `center` moves back. A drawing, the motor test or `axes` that is interrupted (Ctrl-C, an error), a move typed with `send`, or the gantry pushed by hand make the saved position unknown. `center` then says so: jog back by eye and run `center set` again.
+
 Set up the directions with `axes` first (see "Directions" above), so `jog` moves the way you see it in the camera picture.
 
 1. Line up the nozzle over the centre of where the pancake will be. Jog in steps (mm), for example `jog -5 0`:
 
    ```bash
    python3 pi/robot_grbl.py jog 10 0
+   ```
+
+   Then save it, so `python3 pi/robot_grbl.py center` can bring the nozzle back later:
+
+   ```bash
+   python3 pi/robot_grbl.py center set
    ```
 
 2. Fill the pump's tube with syrup. With no number, `pump` runs until you press Enter: press it when syrup comes out of the nozzle. `pump 60` runs for 60 seconds instead, and `pump off` stops it. The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
