@@ -12,7 +12,7 @@ there at the end, so the next command starts from the same place.
     python3 pi/robot_grbl.py check               # connect, show GRBL's settings, warn about wrong ones
     python3 pi/robot_grbl.py jog 10 0            # move 10 mm in +x (to line up over the pancake centre)
     python3 pi/robot_grbl.py pump 3              # run the pump 3 s (fill the tube)
-    python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
+    python3 pi/robot_grbl.py motors              # short Y-only bench test at 1 mm/s, pump off
     python3 pi/robot_grbl.py square 60           # a 60 mm square without syrup, to check the motion
     python3 pi/robot_grbl.py draw heart          # draw a design with the nominal settings (no camera)
     python3 pi/robot_grbl.py dots                # the calibration dots, then: python3 pi/ilc/robot_loop.py calibrate
@@ -126,8 +126,8 @@ def check_settings(s):
     w = []
     if s.get(32) != 1:
         w.append("$32 must be 1 (laser mode): without it GRBL stops at every pump change and the line gets blobs. Send: $32=1")
-    if s.get(1) != 255:
-        w.append("$1 should be 255, so the motors stay powered between moves and can't be pushed out of place. Send: $1=255")
+    if s.get(1) not in (25, 255):
+        w.append("Choose $1=25 for brief unloaded bench tests, or $1=255 for validated continuous holding. Check heating before continuous holding.")
     if s.get(30) not in (None, 1000):
         w.append(f"$30 (max pump setting) is {s.get(30):g}; this code assumes 1000. Send: $30=1000")
     for n, axis in ((100, "X"), (101, "Y")):
@@ -204,7 +204,7 @@ class Robot:
         self.g.send("M5")
         self.g.wait_idle()
 
-    def motor_test(self, distance=20.0, speeds=(5.0, 20.0, 50.0), axes="xy", say=print, wait=None):
+    def motor_test(self, distance=2.0, speeds=(1.0,), axes="xy", say=print, wait=None):
         """Check the stepper motors without syrup: each axis goes +distance, back, -distance, back,
         at each speed (mm/s), then both axes together along a diagonal. Ends at the centre.
         say(text) describes each move before it runs; wait(text), if given, is called before each
@@ -261,10 +261,10 @@ def main():
     s.add_argument("dy", type=float)
     s = sub.add_parser("pump", help="run the pump for SECONDS")
     s.add_argument("seconds", type=float)
-    s = sub.add_parser("motors", help="test the stepper motors: each axis back and forth at rising speeds, pump off")
-    s.add_argument("distance", type=float, nargs="?", default=20.0, help="mm each way from the centre (default 20)")
-    s.add_argument("--axes", default="xy", choices=["x", "y", "xy"], help="which axes to test (default both)")
-    s.add_argument("--speeds", default="5,20,50", help="mm/s, comma-separated (default 5,20,50)")
+    s = sub.add_parser("motors", help="short unloaded bench test after the cable checks in START_HERE_X2.md")
+    s.add_argument("distance", type=float, nargs="?", default=2.0, help="mm each way from the centre (default 2)")
+    s.add_argument("--axes", default="y", choices=["x", "y", "xy"], help="which axes to test (default Y only)")
+    s.add_argument("--speeds", default="1", help="mm/s, comma-separated (default 1)")
     s.add_argument("--step", action="store_true", help="wait for Enter before each move")
     s = sub.add_parser("square", help="a square of SIZE mm around the centre")
     s.add_argument("size", type=float, nargs="?", default=60.0)

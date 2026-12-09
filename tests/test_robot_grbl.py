@@ -90,7 +90,8 @@ check(g.version.startswith("Grbl 1.1"), f"connects and reads the version ({g.ver
 check(g.settings() == {k: float(v) for k, v in GOOD.items()}, "reads the settings")
 check(check_settings(g.settings()) == [], "good settings give no warnings")
 bad = check_settings({1: 25, 30: 1000, 32: 0, 100: 250, 101: 160})
-check(len(bad) == 3 and any("$32" in w for w in bad), "warns about laser mode, $1 and default steps/mm")
+check(len(bad) == 2 and any("$32" in w for w in bad), "warns about laser mode and default steps/mm; $1=25 is accepted for bench tests")
+check(check_settings({**GOOD, 1: 25}) == [], "bench idle delay does not trigger a continuous-holding recommendation")
 check(g.status() == "Idle", "reads the status")
 
 # --- drawing with learned pump commands

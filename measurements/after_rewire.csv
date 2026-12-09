@@ -1,0 +1,20 @@
+measurement,expected_result,measured_value,unit,notes
+X2 shield-facing contacts 1-2,finite winding resistance,,ohm,
+X2 shield-facing contacts 1-3,OL/open,,ohm or OL,
+X2 shield-facing contacts 1-4,OL/open,,ohm or OL,
+X2 shield-facing contacts 2-3,OL/open,,ohm or OL,
+X2 shield-facing contacts 2-4,OL/open,,ohm or OL,
+X2 shield-facing contacts 3-4,finite winding resistance,,ohm,
+X driver VREF,0.15 V provisional unloaded start,,V,X1 rating unknown; measure before and after; not software-set
+Y driver VREF,0.25 V proposed unloaded start,,V,New STEPPERONLINE 17HS19-2004S1; old Y readings do not apply
+A driver VREF,0.15 V provisional unloaded start,,V,X2 winding pairs must be corrected first; rating unknown
+X1 one-way test,steady rotation,,,not yet run
+X2 one-way test,steady rotation,,,not yet run
+Y one-way test,steady rotation,,,Replacement Y; not yet run
+New Y shield-facing contacts 1-2,finite winding resistance,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shield-facing contacts 1-3,OL/open,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shield-facing contacts 1-4,OL/open,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shield-facing contacts 2-3,OL/open,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shield-facing contacts 2-4,OL/open,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shield-facing contacts 3-4,finite winding resistance,,ohm or OL,Replacement motor; record probe-short resistance separately
+New Y shorted probe resistance,record actual value,,ohm,Do not assume the historical 0.50 ohm applies
