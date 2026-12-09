@@ -142,10 +142,10 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py jog 10 0
    ```
 
-2. Fill the pump's tube with syrup (runs the pump for 5 seconds; `pump` with no number runs it until you press Enter, and `pump off` stops it). The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
+2. Fill the pump's tube with syrup. With no number, `pump` runs until you press Enter: press it when syrup comes out of the nozzle. `pump 60` runs for 60 seconds instead, and `pump off` stops it. The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
 
    ```bash
-   python3 pi/robot_grbl.py pump 5
+   python3 pi/robot_grbl.py --flow 1 pump
    ```
 
 3. Test the motors **without syrup**. Each axis goes 20 mm out and back in both directions at 5, 20 and 50 mm/s, then both axes move together corner to corner. The pump stays off the whole time, and the nozzle should end exactly where it started:

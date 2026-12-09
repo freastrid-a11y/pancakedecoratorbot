@@ -278,15 +278,17 @@ Test with **water** first: it's easy to clean up, and it shows the direction and
 
    - [ ] Each one is clearly slower than the last. If the pump runs at the same speed every time, the ENA jumper is probably still on, or `$32`/`$30` aren't set. If it doesn't turn at all at 0.25, note the lowest setting that works.
 
-5. Empty the water: take the inlet out of the cup and run `python3 pi/robot_grbl.py --flow 1 pump 5` to push air through. Dry the nozzle.
+5. Empty the water: take the inlet out of the cup and run `python3 pi/robot_grbl.py --flow 1 pump`, press Enter once the water has stopped coming out. Dry the nozzle.
 
-6. **Fill with syrup.** Put the inlet in the syrup and run the pump until syrup comes out of the nozzle, catching it on a paper towel:
+6. **Fill with syrup.** Put the inlet in the syrup and start the pump. With no number, it runs until you press Enter, so you can watch the syrup climb the tube:
 
    ```bash
-   python3 pi/robot_grbl.py --flow 1 pump 5
+   python3 pi/robot_grbl.py --flow 1 pump
    ```
 
-   Repeat until the tube is full with no air bubbles. Wipe the nozzle.
+   Press **Enter** as soon as syrup comes out of the nozzle, catching it on a paper towel. Filling a long tube can take a minute or more, especially with thick, cold syrup. Run it again if there are still air bubbles. Wipe the nozzle.
+
+   A fixed time works too, e.g. `pump 60` for a minute, once you know how long your tube takes.
 
 ---
 
@@ -460,7 +462,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 
 ## 12. Cleaning up
 
-1. Take the pump's inlet out of the syrup. Run it into a cup until it's empty: `python3 pi/robot_grbl.py --flow 1 pump 5`.
+1. Take the pump's inlet out of the syrup. Run it into a cup until it's empty: `python3 pi/robot_grbl.py --flow 1 pump`, then Enter.
 2. Put the inlet in **warm water** and pump it through until the water runs clear, then pump air to empty it.
 3. Switch off the 12–24 V and pump power, then the Pi (`sudo shutdown now`).
 4. Wipe the nozzle, the plate and the gantry. Check no syrup reached the electronics.

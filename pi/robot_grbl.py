@@ -126,12 +126,13 @@ class Grbl:
             raise GrblError("no answer from GRBL: is the Uno plugged in, and is GRBL uploaded to it?")
         return version
 
-    def send(self, line):
-        """Send one line; return the lines GRBL printed before its ok."""
+    def send(self, line, timeout=None):
+        """Send one line; return the lines GRBL printed before its ok.
+        timeout: seconds to wait for the ok (default self.timeout). A G4 dwell only answers when it ends."""
         if self.log:
             self.log(line)
         self.ser.write((line + "\n").encode())
-        out, end = [], time.time() + self.timeout
+        out, end = [], time.time() + (self.timeout if timeout is None else timeout)
         while time.time() < end:
             r = self._readline()
             if not r or r.startswith("<"):
@@ -286,7 +287,7 @@ class Robot:
             if seconds is None:
                 wait("Pump running. Press Enter to stop it ")
             else:
-                self.g.send(f"G4 P{seconds:.2f}")
+                self.g.send(f"G4 P{seconds:.2f}", timeout=seconds + self.g.timeout)   # ok comes when it ends
         finally:
             self.g.send("M5")
         self.g.wait_idle()

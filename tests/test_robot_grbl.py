@@ -5,6 +5,7 @@
 import pathlib
 import re
 import sys
+import time
 
 import numpy as np
 
@@ -182,6 +183,28 @@ robot.pump(None, wait=lambda q: None)
 fake.lines.append("x")
 robot.pump_off()
 check(fake.power == 0 and fake.lines[-2] == "M5", "pump off")
+
+
+class SlowDwell(FakeGrbl):
+    """Like real GRBL: a G4 dwell only answers ok once it has finished."""
+    def handle(self, line):
+        out = super().handle(line)
+        if line.startswith("G4"):
+            self.ok_at = time.time() + float(line[4:])
+        return out
+
+    def readline(self):
+        if self.out and self.out[0] == b"ok\r\n" and time.time() < getattr(self, "ok_at", 0):
+            return b""
+        return super().readline()
+
+
+fake = SlowDwell()
+robot = Robot(Grbl(ser=fake, timeout=0.3))
+t0 = time.time()
+robot.pump(0.8)
+check(time.time() - t0 >= 0.8 and fake.power == 0,
+      "pump: a run longer than the usual reply timeout waits for GRBL instead of failing")
 
 # --- motor test
 fake = FakeGrbl()
