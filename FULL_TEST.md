@@ -262,6 +262,10 @@ Test with **water** first: it's easy to clean up, and it shows the direction and
    - [ ] Water comes **out** of the nozzle, not back into the cup. If it's backwards, power off and swap OUT1 and OUT2.
    - [ ] It stops cleanly when told to, with no drip that keeps going.
 
+   You can also run it until you press Enter, like the pump switch on Ricky's control page (`ricky_pumptest.js`): `python3 pi/robot_grbl.py --flow 1 pump`. If anything is left running, `python3 pi/robot_grbl.py pump off` stops it.
+
+   **If the pump doesn't turn at all**, check you have the pump fix: `grep -c "G1 F" pi/robot_grbl.py` should print a number above 0 after `git pull`. Without it, GRBL's laser mode keeps the pump at zero power when the robot isn't moving. Then check the common ground wire and that ENA is on **Z+**. To see exactly what's sent, add `-v`: `python3 pi/robot_grbl.py -v --flow 1 pump 3` should show `G1 F1200` and then `M3 S1000`.
+
 4. Check the speed control. Run it at half and at a quarter:
 
    ```bash
@@ -471,7 +475,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 | Display can't connect, live view missing, wrong detection | [TESTING.md, troubleshooting](TESTING.md#troubleshooting) |
 | `no answer from GRBL`, motors skipping, fighting, wrong direction | [MOTOR_TESTING.md, what to try](MOTOR_TESTING.md#what-you-see-and-what-to-try) |
 | `ALARM` | Fix the cause, then `python3 pi/robot_grbl.py send '$X'` |
-| Pump doesn't turn | Common ground wire from the L298N to the shield; ENA jumper removed; ENA on Z+ (not the GND beside it); `$32=1`, `$30=1000` |
+| Pump doesn't turn | `git pull` for the laser-mode fix (stage 6); common ground wire from the L298N to the shield; ENA jumper removed; ENA on Z+ (not the GND beside it); `$32=1`, `$30=1000` |
 | Pump always full speed | ENA jumper still on |
 | Pump runs backwards | Swap OUT1 and OUT2 (power off) |
 | Blobs all along the line | `$32` isn't 1 (laser mode) |

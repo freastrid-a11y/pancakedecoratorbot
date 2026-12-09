@@ -142,7 +142,7 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py jog 10 0
    ```
 
-2. Fill the pump's tube with syrup (runs the pump for 5 seconds):
+2. Fill the pump's tube with syrup (runs the pump for 5 seconds; `pump` with no number runs it until you press Enter, and `pump off` stops it). The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
 
    ```bash
    python3 pi/robot_grbl.py pump 5

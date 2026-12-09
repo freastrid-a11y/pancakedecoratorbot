@@ -17,6 +17,7 @@ there at the end, so the next command starts from the same place.
     python3 pi/robot_grbl.py axes                # once: which way each motor moves in the camera picture
     python3 pi/robot_grbl.py jog 10 0            # move 10 mm right in the picture (to line up over the pancake)
     python3 pi/robot_grbl.py pump 3              # run the pump 3 s (fill the tube)
+    python3 pi/robot_grbl.py pump                # run the pump until you press Enter; `pump off` stops it
     python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
     python3 pi/robot_grbl.py square 60           # a 60 mm square without syrup, to check the motion
     python3 pi/robot_grbl.py draw heart          # draw a design with the nominal settings (no camera)
@@ -232,6 +233,14 @@ class Robot:
     def _s(self, flow):
         return int(round(min(max(flow, 0.0), 1.0) * self.c.s_max))
 
+    def _pump_on(self, s):
+        """Pump on at S, also while standing still. In laser mode ($32=1) GRBL only gives M3 its power
+        in G1 mode: after a G0 (or at start-up, which is G0), a plain "M3 S..." leaves the pump off.
+        "G1 F..." with no position switches to G1 mode without moving. These are the same two lines
+        as the pump switch in ricky_pumptest.js, which ran the pump on this robot."""
+        self.g.send(f"G1 F{self.c.speed * 60:.0f}")
+        self.g.send(f"M3 S{s}")
+
     def _travel(self, p):
         self.g.send(f"G0 {self._xy(p)}")       # G0 always runs with the pump off in laser mode
 
@@ -244,7 +253,7 @@ class Robot:
                 continue
             self._travel(pts[0])
             first_f = cmd[0] if control == "flow" else self.c.flow
-            self.g.send(f"M3 S{self._s(first_f)}")
+            self._pump_on(self._s(first_f))
             if self.c.prime_s > 0:
                 self.g.send(f"G4 P{self.c.prime_s:.2f}")   # start the pump just before moving
             for i in range(1, len(pts)):
@@ -262,15 +271,27 @@ class Robot:
         s = self._s(self.c.flow if flow is None else flow)
         for p in dots_mm:
             self._travel(p)
-            self.g.send(f"M3 S{s}")
+            self._pump_on(s)
             self.g.send(f"G4 P{self.c.dot_s:.2f}")
             self.g.send("M5")
         self._travel((0.0, 0.0))
         self.g.wait_idle()
 
-    def pump(self, seconds, flow=1.0):
-        self.g.send(f"M3 S{self._s(flow)}")
-        self.g.send(f"G4 P{seconds:.2f}")
+    def pump(self, seconds=None, flow=1.0, wait=input):
+        """Run the pump for `seconds`, or with seconds=None until wait() returns (Enter).
+        The pump is switched off at the end even after Ctrl-C."""
+        self.g.wait_idle()                       # no moves still running
+        try:
+            self._pump_on(self._s(flow))
+            if seconds is None:
+                wait("Pump running. Press Enter to stop it ")
+            else:
+                self.g.send(f"G4 P{seconds:.2f}")
+        finally:
+            self.g.send("M5")
+        self.g.wait_idle()
+
+    def pump_off(self):
         self.g.send("M5")
         self.g.wait_idle()
 
@@ -355,8 +376,8 @@ def main():
     s.add_argument("dx", type=float)
     s.add_argument("dy", type=float)
     s.add_argument("--motors", action="store_true", help="DX along the X motors, DY along the Y motor, ignoring `axes`")
-    s = sub.add_parser("pump", help="run the pump for SECONDS")
-    s.add_argument("seconds", type=float)
+    s = sub.add_parser("pump", help="run the pump for SECONDS; with no SECONDS until you press Enter; 'pump off' stops it")
+    s.add_argument("seconds", nargs="?", help="seconds, or 'off'")
     s = sub.add_parser("motors", help="test the stepper motors: each axis back and forth at rising speeds, pump off")
     s.add_argument("distance", type=float, nargs="?", default=20.0, help="mm each way from the centre (default 20)")
     s.add_argument("--axes", default="xy", choices=["x", "y", "xy"], help="which axes to test (default both)")
@@ -415,7 +436,15 @@ def main():
     if a.cmd == "jog":
         robot.jog(a.dx, a.dy, raw=a.motors)
     elif a.cmd == "pump":
-        robot.pump(a.seconds, a.flow)
+        if a.seconds == "off":
+            robot.pump_off()
+        else:
+            try:
+                seconds = None if a.seconds is None else float(a.seconds)
+            except ValueError:
+                sys.exit(f"pump: give a number of seconds, 'off', or nothing (not {a.seconds!r})")
+            print(f"Pump at {a.flow:.0%} (S{robot._s(a.flow)})" + (f" for {seconds:g} s" if seconds is not None else ""))
+            robot.pump(seconds, a.flow)
     elif a.cmd == "motors":
         speeds = [float(v) for v in a.speeds.split(",") if v.strip()]
         robot.motor_test(a.distance, speeds, a.axes, wait=input if a.step else None)
