@@ -30,6 +30,9 @@ class FakeGrbl:
         self.pump = 0                 # S while M3 is on, else 0
         self.s = 0
         self.m3 = False
+        self.mode = "G0"              # modal motion mode; GRBL starts in G0
+        self.power = 0                # what the pump actually gets, as GRBL does it in laser mode
+        self.dwells = []              # (seconds, pump power) for every G4
         self.drawn = []               # (from, to, S, F) for every G1
         self.buf = b""
         self.jogging = 0              # status reports left before a jog finishes
@@ -62,16 +65,26 @@ class FakeGrbl:
             self.offset = self.pos.copy()
         if "S" in w:
             self.s = int(float(w["S"]))
-        if line.startswith("M3"):
+        for m in ("G0", "G1"):
+            if re.match(rf"{m}(?!\d)", line):
+                self.mode = m
+        if "M3" in line:
             self.m3 = True
+            # Laser mode ($32=1): M3 only gets its S in G1 mode, otherwise the pump stays off.
+            self.power = self.s if self.mode == "G1" else 0
         if line.startswith("M5"):
             self.m3 = False
+            self.power = 0
+        if line.startswith("G4"):
+            self.dwells.append((float(w["P"]), self.power))
         if line.startswith(("G0", "G1", "$J")) and ("X" in w or "Y" in w):
             new = self.pos.copy() if line.startswith("$J") else self.offset.copy()
             if line.startswith("$J"):
                 new += [float(w.get("X", 0)), float(w.get("Y", 0))]
             else:
                 new += [float(w.get("X", self.pos[0] - self.offset[0])), float(w.get("Y", self.pos[1] - self.offset[1]))]
+            if line.startswith(("G0", "G1")):
+                self.power = self.s if (self.m3 and line.startswith("G1")) else 0
             if line.startswith("G1"):
                 self.drawn.append((self.pos - self.offset, new - self.offset, self.s if self.m3 else 0, float(w["F"])))
             self.pos = new
@@ -116,9 +129,10 @@ s_want = np.round(np.concatenate([c[:-1] for c in cmds]) * 1000)
 check(np.array_equal(s_sent, s_want), "the pump PWM at each segment is the learned command (0..1 -> S0..1000)")
 check(all(d[3] == 1200 for d in segs), "drawing speed 20 mm/s -> F1200")
 check(not fake.m3 and np.allclose(fake.pos, 0), "pump off and back at the centre at the end")
-i_m3 = fake.lines.index(next(l for l in fake.lines if l.startswith("M3")))
+i_m3 = fake.lines.index(next(l for l in fake.lines if "M3" in l))
 check(fake.lines[i_m3 - 1].startswith("G0") and fake.lines[i_m3 + 1].startswith("G4"),
       "travels with G0 (pump off), then starts the pump just before moving")
+check(fake.dwells[0][1] == s_want[0], "the pump really runs while it primes (laser mode needs G1 mode)")
 check(fake.lines[:4] == ["G21", "G90", "M5", "G92 X0 Y0"], "the start position is the pancake centre")
 
 # --- learning speed instead
@@ -138,6 +152,8 @@ check(np.allclose(fake.drawn[0][1], [0, -10]), "--flip-y mirrors y")
 fake = FakeGrbl()
 robot = Robot(Grbl(ser=fake, timeout=1))
 robot.dots(CALIBRATION_DOTS)
+check([p > 0 for t, p in fake.dwells[:len(CALIBRATION_DOTS)]] == [True] * len(CALIBRATION_DOTS),
+      "calibration: the pump really runs at each dot (laser mode needs G1 mode)")
 stops = [l for l in fake.lines if l.startswith("G0")]
 check(len(stops) == len(CALIBRATION_DOTS) + 1 and fake.lines.count("M5") == len(CALIBRATION_DOTS) + 1,
       "calibration: one pumped dot at each position")
@@ -148,7 +164,7 @@ check(fake.lines[-1].startswith("$J=") and not fake.jogging,
 robot.jog(-5, 3)
 check(np.allclose(fake.pos, [0, 0]), "a second jog right after the first works")
 robot.pump(2.0)
-check(fake.lines[-4:] == ["M3 S1000", "G4 P2.00", "M5", "G4 P0"], "pump runs for the given time, then stops")
+check(fake.dwells[-2:] == [(2.0, 1000), (0.0, 0)], "pump runs for the given time at full power, then stops")
 
 # --- motor test
 fake = FakeGrbl()
