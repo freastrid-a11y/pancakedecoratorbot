@@ -369,6 +369,24 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
 Syrup is thicker when cold. Test at the temperature you'll use it at, and expect the setting to drift a little during the day.
 
+### If the syrup splashes, or the line is too thick
+
+A nozzle that's high above the pancake splashes, and a pump that needs a high `--flow` to turn at all gives thick lines. Lowering the nozzle helps most. Without that, two ways of drawing put down less syrup. Both work at full pump power, so the pump always starts:
+
+- **Drops:** the nozzle stops every few millimetres along the design and pumps one drop, so there's no moving stream to splash. `--drops` is the distance between drops in mm, and `--drop-time` sets how long each one pumps (bigger drops):
+
+  ```bash
+  python3 pi/robot_grbl.py --flow 1 draw heart --drops 8 --drop-time 0.5
+  ```
+
+- **Pulses:** the nozzle keeps moving, and the pump runs for the first number of millimetres, then is off for the second, over and over. You get a beaded or dashed line with about a third of the syrup:
+
+  ```bash
+  python3 pi/robot_grbl.py --flow 1 --speed 20 draw spiral --pulse 4,8
+  ```
+
+Try them on paper and adjust: closer drops (`--drops 6`) or longer pulses (`--pulse 6,6`) join up into more of a line. `pancake` (the learning loop) still draws continuous lines: it learns from the line's width, which drops don't have. The topping guide hasn't been tried on a design made of drops yet, so check its circles stay off the syrup.
+
 ---
 
 ## 9. Camera calibration

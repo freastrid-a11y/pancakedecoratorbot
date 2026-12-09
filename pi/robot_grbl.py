@@ -23,6 +23,8 @@ there at the end, so the next command starts from the same place.
     python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
     python3 pi/robot_grbl.py square 60           # a 60 mm square without syrup, to check the motion
     python3 pi/robot_grbl.py draw heart          # draw a design with the nominal settings (no camera)
+    python3 pi/robot_grbl.py draw heart --drops 8   # the heart as separate drops, one every 8 mm
+    python3 pi/robot_grbl.py draw spiral --pulse 4,8   # a beaded line: pump on 4 mm, off 8 mm
     python3 pi/robot_grbl.py dots                # the calibration dots, then: python3 pi/ilc/robot_loop.py calibrate
     python3 pi/robot_grbl.py pancake heart       # draw, photograph, learn (camera server must be running)
 
@@ -321,13 +323,15 @@ class Robot:
         self._travel((0.0, 0.0))
         self.g.wait_idle()
 
-    def dots(self, dots_mm, flow=None):
-        """Single syrup dots, for the camera calibration."""
+    def dots(self, dots_mm, flow=None, seconds=None):
+        """Single syrup dots: travel to each point, stop, pump for `seconds` (default dot_s), go on.
+        Used for the camera calibration, and for designs made of drops (`draw --drops`)."""
         s = self._s(self.c.flow if flow is None else flow)
+        t = self.c.dot_s if seconds is None else seconds
         for p in dots_mm:
             self._travel(p)
             self._pump_on(s)
-            self.g.send(f"G4 P{self.c.dot_s:.2f}")
+            self.g.send(f"G4 P{t:.2f}", timeout=t + self.g.timeout)
             self.g.send("M5")
         self._travel((0.0, 0.0))
         self.g.wait_idle()
@@ -408,6 +412,40 @@ class Robot:
         return tuple(found)
 
 
+def _arc_lengths(pts):
+    import numpy as np
+    pts = np.asarray(pts, float)
+    return np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+
+
+def drop_points(strokes, spacing):
+    """A point every `spacing` mm along each stroke, for a design made of separate drops.
+    On a closed shape (it ends where it starts) the last drop is left out if it would land on the first."""
+    import numpy as np
+    out = []
+    for pts in strokes:
+        pts = np.asarray(pts, float)
+        if len(pts) < 2:
+            continue
+        s = _arc_lengths(pts)
+        at = np.arange(0.0, s[-1] + 1e-9, spacing)
+        drops = np.stack([np.interp(at, s, pts[:, 0]), np.interp(at, s, pts[:, 1])], axis=1)
+        if np.linalg.norm(pts[-1] - pts[0]) < spacing / 2 and len(drops) > 1 \
+                and np.linalg.norm(drops[-1] - drops[0]) < spacing / 2:
+            drops = drops[:-1]
+        out.extend(drops)
+    return np.array(out)
+
+
+def pulse_commands(strokes, flow, on_mm, off_mm):
+    """Pump commands that switch the pump on for on_mm of path, then off for off_mm, and so on.
+    The segment leaving point i uses command i, so a point gets `flow` if the path there is in an
+    'on' stretch. Every stroke starts with an 'on' stretch."""
+    import numpy as np
+    period = on_mm + off_mm
+    return [np.where(np.mod(_arc_lengths(pts) + 1e-9, period) < on_mm, float(flow), 0.0) for pts in strokes]
+
+
 def square(size):
     import numpy as np
     h = size / 2
@@ -447,6 +485,11 @@ def main():
     s.add_argument("--syrup", action="store_true", help="with the pump on")
     s = sub.add_parser("draw", help="draw a design with the nominal settings, no camera")
     s.add_argument("design")
+    s.add_argument("--drops", type=float, metavar="MM",
+                   help="no line: stop every MM mm along the design and pump one drop (no moving stream, so no splashing)")
+    s.add_argument("--drop-time", type=float, default=0.5, metavar="S", help="seconds of pumping per drop (default 0.5)")
+    s.add_argument("--pulse", metavar="ON,OFF",
+                   help="keep moving, but pump only for ON mm of path out of every ON+OFF mm, e.g. 4,8: a beaded line, less syrup")
     sub.add_parser("dots", help="draw the camera calibration dots")
     s = sub.add_parser("pancake", help="draw, photograph and learn (ILC); needs the camera server and calibration")
     s.add_argument("design")
@@ -544,7 +587,22 @@ def main():
     elif a.cmd == "draw":
         from ilc import get_design
         pts = get_design(a.design).resampled()
-        robot.draw(pts, [[a.flow] * len(x) for x in pts], control="flow")
+        if a.drops and a.pulse:
+            sys.exit("draw: use --drops or --pulse, not both")
+        if a.drops:
+            drops = drop_points(pts, a.drops)
+            print(f"{len(drops)} drops, {a.drops:g} mm apart, {a.drop_time:g} s each at {a.flow:.0%}")
+            robot.dots(drops, a.flow, a.drop_time)
+        elif a.pulse:
+            try:
+                on, off = (float(v) for v in a.pulse.split(","))
+                assert on > 0 and off >= 0
+            except (ValueError, AssertionError):
+                sys.exit("draw: --pulse needs ON,OFF in mm, e.g. --pulse 4,8")
+            print(f"Pump on for {on:g} mm, off for {off:g} mm, at {a.flow:.0%}")
+            robot.draw(pts, pulse_commands(pts, a.flow, on, off), control="flow")
+        else:
+            robot.draw(pts, [[a.flow] * len(x) for x in pts], control="flow")
     elif a.cmd == "dots":
         from ilc import CALIBRATION_DOTS
         robot.dots(CALIBRATION_DOTS)
