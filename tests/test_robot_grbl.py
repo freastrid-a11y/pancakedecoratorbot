@@ -153,8 +153,8 @@ check(np.allclose(fake.drawn[0][1], [0, -10]), "--flip-y mirrors y")
 fake = FakeGrbl()
 robot = Robot(Grbl(ser=fake, timeout=1))
 robot.dots(CALIBRATION_DOTS)
-check([p > 0 for t, p in fake.dwells[:len(CALIBRATION_DOTS)]] == [True] * len(CALIBRATION_DOTS),
-      "calibration: the pump really runs at each dot (laser mode needs G1 mode)")
+check(fake.dwells[:2 * len(CALIBRATION_DOTS)] == [(0.6, 750), (0.5, 0)] * len(CALIBRATION_DOTS),
+      "calibration: the pump really runs at each dot (laser mode needs G1 mode), then waits still")
 stops = [l for l in fake.lines if l.startswith("G0")]
 check(len(stops) == len(CALIBRATION_DOTS) + 1 and fake.lines.count("M5") == len(CALIBRATION_DOTS) + 1,
       "calibration: one pumped dot at each position")
@@ -358,6 +358,12 @@ pumped = [(t, p) for t, p in f.dwells if p > 0]
 check(len(pumped) == 20 and all(t == 0.4 and p == 1000 for t, p in pumped),
       "draw --drops: the pump really runs (full power, 0.4 s) at each of the 20 drops")
 check(all(d[2] == 0 for d in f.drawn), "draw --drops: the pump is never on while the nozzle moves")
+check(f.dwells[:4] == [(0.4, 1000), (0.5, 0), (0.4, 1000), (0.5, 0)],
+      "draw --drops: after each drop the pump stops and the nozzle stays still 0.5 s (default --drop-wait)")
+run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.2", "--drop-wait", "1.5")
+check(run.fake.dwells[:2] == [(0.2, 1000), (1.5, 0)], "draw --drops: --drop-time and --drop-wait are used")
+run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-wait", "0")
+check(all(p > 0 for t, p in run.fake.dwells[:20]), "draw --drops: --drop-wait 0 doesn't wait")
 text, msg = run("--flow", "1", "draw", "spiral", "--pulse", "4,8")
 f = run.fake
 wet = np.mean([d[2] > 0 for d in f.drawn])

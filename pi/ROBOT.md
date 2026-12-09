@@ -184,7 +184,7 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw heart
    ```
 
-   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`.
+   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`. With thin syrup, a drop can come out as two: `--drop-wait 1` (stay still longer after each drop, default 0.5 s) and a shorter `--drop-time` fix that.
 
 6. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
 

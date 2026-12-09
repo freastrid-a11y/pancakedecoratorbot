@@ -379,6 +379,17 @@ A nozzle that's high above the pancake splashes, and a pump that needs a high `-
   python3 pi/robot_grbl.py --flow 1 draw heart --drops 8 --drop-time 0.5
   ```
 
+  After each drop the nozzle stays still for half a second (`--drop-wait 0.5`), so syrup that keeps running out of the nozzle once the pump stops lands on the same drop. **If you get two drops for every one** (common with thin, watery syrup), the second one is that run-off landing after the nozzle has moved. Try, one change at a time:
+
+  1. A longer wait: `--drop-wait 1`.
+  2. Less pumping per drop: `--drop-time 0.3`, or even `0.2`.
+
+  ```bash
+  python3 pi/robot_grbl.py --flow 1 draw heart --drops 8 --drop-time 0.3 --drop-wait 1
+  ```
+
+  Thicker (or colder) syrup drips less. The calibration dots (stage 9) wait after each dot the same way.
+
 - **Pulses:** the nozzle keeps moving, and the pump runs for the first number of millimetres, then is off for the second, over and over. You get a beaded or dashed line with about a third of the syrup:
 
   ```bash
