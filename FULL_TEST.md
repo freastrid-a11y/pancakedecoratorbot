@@ -52,7 +52,7 @@ Write down what you find as you go. There's a [results sheet](#results-sheet) at
 1. Put the robot on a flat, stable table. Put a plate (plain white is best for the camera) under the nozzle.
 2. Mount the camera **straight down** above the plate. A tilted camera makes the pancake look oval and the sizes wrong.
 3. Light from above or the sides, evenly. Avoid a lamp that makes a bright spot on shiny syrup.
-4. Check the nozzle has **at least 55 mm of free travel in every direction** from the centre of the plate. The biggest design, the spiral, reaches 52 mm from the centre; the calibration dots reach 40 mm.
+4. Check the nozzle has **at least 55 mm of free travel in every direction** from the centre of the plate. The biggest design, the spiral, reaches 52 mm from the centre; the default calibration dots reach 40 mm.
 5. Set the nozzle height a few millimetres above where the pancake's top will be: close enough that the syrup lands neatly, high enough not to drag through the pancake.
 
 **On the Pi**, get the latest code:
@@ -404,14 +404,22 @@ Try them on paper and adjust: closer drops (`--drops 6`) or longer pulses (`--pu
 
 This teaches the code where each robot millimetre lands in the camera's picture. It's needed for the learning loop (stage 11). Redo it whenever the camera or the robot moves, and after running `axes` again.
 
-1. Put a pancake on the plate, centred under the nozzle. Check the camera server is still running.
-2. Draw the five calibration dots (a 80 mm square plus one extra dot):
+1. Put a pancake on the plate, centred under the nozzle (`python3 pi/robot_grbl.py center`). Check the camera server is still running.
+2. **All five dots must land well inside the pancake.** The camera only looks for syrup inside the pancake's edge, so a dot on the edge or past it isn't seen. The dots are the corners of a square around the nozzle plus one extra dot, and they don't depend on the pancake's size. Choose the square's size with `--size` (mm) to fit your pancake:
+
+   | Pancake across | `--size` |
+   |---|---|
+   | 13 cm or more | `80` (the default) |
+   | 11–12 cm | `60` |
+   | 9–10 cm (small waffles) | `50` |
 
    ```bash
-   python3 pi/robot_grbl.py --flow 0.75 dots
+   python3 pi/robot_grbl.py --flow 0.75 dots --size 50
    ```
 
-3. Check the live view: five distinct dots, none smeared together.
+   For drops, `--flow 1` with the drop settings from stage 8 works too, e.g. `--flow 1 dots --size 50`. Each dot waits still afterwards, as `--drop-wait` does.
+
+3. Check the live view: five distinct dots, all inside the pancake, none smeared together. If the pattern sits to one side, the nozzle wasn't over the pancake's centre: wipe or replace the pancake, centre the nozzle and draw them again. `calibrate` looks for the size you last drew, so there's nothing else to set.
 4. Run the calibration:
 
    ```bash
@@ -420,7 +428,7 @@ This teaches the code where each robot millimetre lands in the camera's picture.
 
    - [ ] It finds all 5 dots and saves `pi/ilc/calibration.json`.
 
-If it says *could not match the dots*, an axis direction is probably wrong: run the direction setup again ([stage 5](#5-directions-the-motors-and-the-camera-picture)). If it can't find 5 dots, look at http://raspberrypi.local:8000/api/snapshot.jpg: dots too small (raise `--flow`), too close to the pancake's edge (use a bigger pancake), or a glare spot.
+If it says *could not match the dots*, an axis direction is probably wrong: run the direction setup again ([stage 5](#5-directions-the-motors-and-the-camera-picture)). If it can't find 5 dots, look at http://raspberrypi.local:8000/api/snapshot.jpg: dots too small (raise `--flow`), on or past the pancake's edge (a smaller `--size`, or centre the nozzle better), or a glare spot.
 
 The dots pancake can be eaten.
 

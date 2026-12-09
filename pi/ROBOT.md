@@ -196,6 +196,8 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/ilc/robot_loop.py calibrate
    ```
 
+   The dots are the corners of an 80 mm square (plus one), and they must all land inside the pancake: the camera ignores syrup past its edge. On a smaller pancake use a smaller square, about 1/1.6 of the pancake's diameter: `dots --size 50` for a 10 cm waffle. `calibrate` uses the size you last drew.
+
 7. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 5 (options like `--flow` go before the command):
 
    ```bash

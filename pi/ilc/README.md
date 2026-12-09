@@ -78,7 +78,7 @@ What's left on the smiley and the A is mostly at **stroke starts**. The robot st
 | `report.py` | Writes the before/after report page for a simulator run. |
 | `robot_loop.py` | Runs the loop on the real robot through the camera server, plus the `calibrate` and `status` commands. |
 
-**Calibration.** Camera pixels have to be matched to robot millimetres. The robot draws five syrup dots at known positions (`CALIBRATION_DOTS` in `vision.py`: a 80 mm square plus an extra dot so it's not symmetric). The code finds them in a photo and fits a homography, which also handles a slightly tilted camera. On the simulator it's accurate to 0.02 mm.
+**Calibration.** Camera pixels have to be matched to robot millimetres. The robot draws five syrup dots at known positions (`CALIBRATION_DOTS` in `vision.py`: an 80 mm square plus an extra dot so it's not symmetric; `robot_grbl.py dots --size 50` draws a smaller square for a small pancake, and `calibrate` uses the size last drawn). Only syrup inside the pancake's edge is found, so every dot has to land on the pancake. The code finds them in a photo and fits a homography, which also handles a slightly tilted camera. On the simulator it's accurate to 0.02 mm.
 
 **Measuring.** At every point, the code samples the syrup mask along a line across the path and finds the run of syrup there. That gives the width, and how far off-centre the line is. Some points can't be measured honestly and are skipped (no correction there):
 - where another stroke is close, like the crossbar of the A;

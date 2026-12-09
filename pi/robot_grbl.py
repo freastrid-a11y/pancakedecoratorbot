@@ -499,7 +499,10 @@ def main():
                         f"instead of landing as a second drop (default {RobotConfig.drop_wait:g})")
     s.add_argument("--pulse", metavar="ON,OFF",
                    help="keep moving, but pump only for ON mm of path out of every ON+OFF mm, e.g. 4,8: a beaded line, less syrup")
-    sub.add_parser("dots", help="draw the camera calibration dots")
+    s = sub.add_parser("dots", help="draw the camera calibration dots")
+    s.add_argument("--size", type=float, default=80.0, metavar="MM",
+                   help="side of the dots' square (default 80). The pancake needs to be about 1.6x this across: "
+                        "50 for a 10 cm pancake")
     s = sub.add_parser("pancake", help="draw, photograph and learn (ILC); needs the camera server and calibration")
     s.add_argument("design")
     s.add_argument("--control", choices=["flow", "speed"], default="flow")
@@ -614,8 +617,11 @@ def main():
         else:
             robot.draw(pts, [[a.flow] * len(x) for x in pts], control="flow")
     elif a.cmd == "dots":
-        from ilc import CALIBRATION_DOTS
-        robot.dots(CALIBRATION_DOTS)
+        from ilc import calibration_dots, save_dots_size
+        print(f"Calibration dots on a {a.size:g} mm square: needs a pancake at least {1.6 * a.size / 10:.0f} cm across, "
+              "centred under the nozzle")
+        robot.dots(calibration_dots(a.size))
+        save_dots_size(a.size)                   # so `robot_loop.py calibrate` looks for this size
     elif a.cmd == "pancake":
         from ilc import ILCSettings
         from ilc.robot_loop import RobotLoop

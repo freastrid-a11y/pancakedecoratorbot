@@ -6,3 +6,4 @@ pi/ilc/calibration.json
 pi/ilc/corrections/
 pi/robot_axes.json
 pi/robot_position.json
+pi/ilc/calibration_dots.json

@@ -35,7 +35,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ilc.designs import get_design                                  # noqa: E402
 from ilc.learn import ILCSettings, Learner                          # noqa: E402
-from ilc.vision import Calibration, calibrate, decode_image, write_png   # noqa: E402
+from ilc.vision import Calibration, calibrate, calibration_dots, decode_image, load_dots_size, write_png   # noqa: E402
 from robot_client import snapshot, syrup_done                       # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -70,7 +70,12 @@ class RobotLoop:
 
 def cmd_calibrate(a):
     rgb = decode_image(snapshot(a.server))
-    cal = calibrate(rgb, threshold=a.threshold)
+    size = a.size if a.size else load_dots_size()
+    print(f"looking for the calibration dots on a {size:g} mm square")
+    try:
+        cal = calibrate(rgb, calibration_dots(size), threshold=a.threshold)
+    except ValueError as e:
+        sys.exit(f"calibration failed: {e}")
     cal.save(a.out)
     print(f"saved {a.out}: {cal.px_per_mm:.2f} px/mm, dots fit to within {cal.residual_px:.2f} px")
     if cal.residual_px > 3:
@@ -98,6 +103,7 @@ def main():
     c = sub.add_parser("calibrate", help="find the calibration dots in a camera photo")
     c.add_argument("--out", default=CALIBRATION_FILE)
     c.add_argument("--threshold", type=float, default=55.0)
+    c.add_argument("--size", type=float, help="square size of the dots, mm (default: what `robot_grbl.py dots` last drew)")
     s = sub.add_parser("status", help="show what has been learned per design")
     s.add_argument("--corrections", default=CORRECTIONS)
     a = p.parse_args()

@@ -373,6 +373,15 @@ _, msg = run("draw", "heart", "--drops", "8", "--pulse", "4,8")
 check(msg and "not both" in msg, "draw: --drops and --pulse together are refused")
 _, msg = run("draw", "heart", "--pulse", "4")
 check(msg and "ON,OFF" in msg, "draw: a --pulse without ON,OFF explains the format")
+import ilc.vision as iv                                                      # noqa: E402
+iv.DOTS_FILE = os.path.join(tmp, "calibration_dots.json")
+run("center", "set")
+text, msg = run("dots", "--size", "50")
+f = run.fake
+stops = np.array([[float(v) for v in re.findall(r"[XY](-?[\d.]+)", l)] for l in f.lines if l.startswith("G0")])
+check(msg is None and np.abs(stops[:-1]).max() == 25 and "8 cm" in text,
+      "dots --size 50: the dots are 25 mm from the centre each way (says it needs an 8 cm pancake)")
+check(iv.load_dots_size() == 50, "dots --size 50: saved for robot_loop.py calibrate")
 rg.Grbl = real_grbl
 
 # --- errors
