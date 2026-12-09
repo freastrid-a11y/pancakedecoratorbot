@@ -33,7 +33,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ilc.designs import get_design                                  # noqa: E402
+from ilc.designs import Design, get_design                          # noqa: E402
 from ilc.learn import ILCSettings, Learner                          # noqa: E402
 from ilc.vision import Calibration, calibrate, calibration_dots, decode_image, load_dots_size, write_png   # noqa: E402
 from robot_client import snapshot, syrup_done                       # noqa: E402
@@ -54,8 +54,9 @@ class RobotLoop:
         self.photos = os.path.join(corrections, "photos") if save_photos else None
 
     def pancake(self, design_name, draw, learn=True, settle_s=0.5):
-        """One trial: draw with the learned commands, photograph, measure, update."""
-        design = get_design(design_name)
+        """One trial: draw with the learned commands, photograph, measure, update.
+        design_name: a built-in design's name, a design JSON file, or a Design (e.g. a scaled one)."""
+        design = design_name if isinstance(design_name, Design) else get_design(design_name)
         points, commands = self.learner.commands(design)
         draw(points, commands)
         time.sleep(settle_s)                 # let the syrup stop spreading

@@ -382,6 +382,50 @@ stops = np.array([[float(v) for v in re.findall(r"[XY](-?[\d.]+)", l)] for l in 
 check(msg is None and np.abs(stops[:-1]).max() == 25 and "8 cm" in text,
       "dots --size 50: the dots are 25 mm from the centre each way (says it needs an 8 cm pancake)")
 check(iv.load_dots_size() == 50, "dots --size 50: saved for robot_loop.py calibrate")
+import builtins                                                               # noqa: E402
+prompts = []
+
+
+def fake_input(q=""):
+    prompts.append((q, run_fake[0].power, len(run_fake[0].lines)))
+    return ""
+
+
+real_input, builtins.input = builtins.input, fake_input
+run_fake = [None]
+_make = FakeGrbl.__init__
+
+
+def _track(self, *a, **k):
+    _make(self, *a, **k)
+    run_fake[0] = self
+
+
+FakeGrbl.__init__ = _track
+before = nozzle.copy()
+text, msg = run("--flow", "0.6", "draw", "heart", "--drops", "8", "--prime")
+FakeGrbl.__init__ = _make
+builtins.input = real_input
+f = run.fake
+check(msg is None and len(prompts) == 3, "--prime: asks for a cup, waits while pumping, then asks to take it away")
+check(prompts[0][1] == 0 and prompts[1][1] == 1000 and prompts[2][1] == 0,
+      "--prime: the pump runs at full power (whatever --flow) only while waiting for syrup to come out")
+first_move = next(i for i, l in enumerate(f.lines) if l.startswith("G0"))
+check(prompts[2][2] <= first_move, "--prime: nothing moves until the cup is taken away")
+check(np.allclose(nozzle, before) and sum(p == 600 for t, p in f.dwells) == 20,
+      "--prime: then draws the 20 drops at --flow as usual, and ends where it started")
+before = nozzle.copy()
+text, msg = run("draw", "spiral", "--fit", "100")
+f = run.fake
+reach = max(np.hypot(*(d[1])) for d in f.drawn)
+check(msg is None and abs(reach - 40) < 0.5 and "x0.76" in text and np.allclose(nozzle, before),
+      f"draw --fit 100: the spiral reaches {reach:.1f} mm, inside a 10 cm waffle, and ends where it started")
+text, msg = run("--flow", "1", "draw", "spiral", "--fit", "100", "--drops", "8")
+check(msg is None and max(np.hypot(*(np.array([float(v) for v in re.findall(r"[XY](-?[\d.]+)", l)])))
+                          for l in run.fake.lines if l.startswith("G0")) <= 40.01,
+      "draw --fit 100 --drops 8: the drops fit too")
+_, msg = run("draw", "spiral", "--fit", "100", "--scale", "0.5")
+check(msg and "not both" in msg, "draw: --fit and --scale together are refused")
 rg.Grbl = real_grbl
 
 # --- errors

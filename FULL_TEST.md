@@ -45,7 +45,7 @@ Write down what you find as you go. There's a [results sheet](#results-sheet) at
 - [ ] A laptop, tablet or phone on the same Wi-Fi as the Pi, for the display
 - [ ] A multimeter, a ruler, a pen, masking tape
 - [ ] Paper (plain white, a few sheets), a cup of warm water, paper towels
-- [ ] Chocolate syrup (or another sauce), pancakes (cooked and cooled a little, **at least 12 cm across**), toppings (blueberries, strawberry slices…)
+- [ ] Chocolate syrup (or another sauce), pancakes (cooked and cooled a little, ideally **at least 12 cm across**; smaller ones work with `--fit`, stage 8), toppings (blueberries, strawberry slices…)
 
 **Set up the bench**
 
@@ -367,7 +367,25 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
    - [ ] Each design is recognisable and fits on a 12 cm circle.
 
+   **Smaller pancakes:** the heart, star, smiley and A reach about 31–35 mm from the centre, so they fit a 9–10 cm pancake as they are. The spiral reaches 52 mm and needs about 12 cm. `--fit` scales any design to the pancake's diameter in mm (it then reaches 80% of the way to the edge), and works with `--drops` and `--pulse` too:
+
+   ```bash
+   python3 pi/robot_grbl.py --flow 1 draw spiral --fit 100 --drops 8
+   ```
+
+   Measure your pancake and use its real diameter. `--scale 0.75` scales by a fixed amount instead. The line width stays the same, so the spiral's arms get closer: about 17 mm apart on a 10 cm pancake instead of 22 mm. `pancake` takes `--fit` and `--scale` too, and learns each size separately.
+
 Syrup is thicker when cold. Test at the temperature you'll use it at, and expect the setting to drift a little during the day.
+
+### If nothing comes out at first
+
+The syrup has to fill the whole tube before anything reaches the nozzle, and a short drop or the first part of a line isn't enough to do that. Fill the tube first (stage 6, step 6). Or add `--prime` to `draw`, `dots` or `pancake`: before anything moves, it asks you to hold a cup under the nozzle, runs the pump at full power until you press Enter (when syrup comes out), then asks you to take the cup away and draws.
+
+```bash
+python3 pi/robot_grbl.py --flow 1 draw heart --drops 8 --prime
+```
+
+If the syrup slips back down the tube between runs, use `--prime` every time, and check the tube sits fully in the pump's rollers.
 
 ### If the syrup splashes, or the line is too thick
 
@@ -530,6 +548,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 | `ALARM` | Fix the cause, then `python3 pi/robot_grbl.py send '$X'` |
 | Pump doesn't turn | `git pull` for the laser-mode fix (stage 6); common ground wire from the L298N to the shield; ENA jumper removed; ENA on Z+ (not the GND beside it); `$32=1`, `$30=1000` |
 | Pump always full speed | ENA jumper still on |
+| Nothing comes out for the first drops or the start of a line | The tube isn't full yet: `pump` until syrup comes out, or add `--prime` (stage 8) |
 | Pump runs backwards | Swap OUT1 and OUT2 (power off) |
 | Blobs all along the line | `$32` isn't 1 (laser mode) |
 | Drawing is off-centre on the pancake | Re-centre the nozzle with `jog`; don't move the gantry by hand between runs |

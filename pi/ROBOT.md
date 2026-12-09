@@ -150,7 +150,7 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py center set
    ```
 
-2. Fill the pump's tube with syrup. With no number, `pump` runs until you press Enter: press it when syrup comes out of the nozzle. `pump 60` runs for 60 seconds instead, and `pump off` stops it. The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
+2. Fill the pump's tube with syrup. With no number, `pump` runs until you press Enter: press it when syrup comes out of the nozzle. `pump 60` runs for 60 seconds instead, and `pump off` stops it. `draw`, `dots` and `pancake` also take `--prime`, which does the same (with a cup under the nozzle) right before drawing. The pump is switched on with `G1 F1200` and then `M3 S1000`, as in `ricky_pumptest.js`: in laser mode GRBL keeps the pump at zero power unless it's in G1 mode:
 
    ```bash
    python3 pi/robot_grbl.py --flow 1 pump
@@ -184,7 +184,7 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw heart
    ```
 
-   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`. With thin syrup, a drop can come out as two: `--drop-wait 1` (stay still longer after each drop, default 0.5 s) and a shorter `--drop-time` fix that.
+   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`. On a small pancake, `--fit 100` scales the design to a pancake 100 mm across (the spiral needs it below about 12 cm; `--scale 0.75` scales by a fixed amount). With thin syrup, a drop can come out as two: `--drop-wait 1` (stay still longer after each drop, default 0.5 s) and a shorter `--drop-time` fix that.
 
 6. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
 

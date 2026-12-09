@@ -35,6 +35,23 @@ class Design:
         """Points every `spacing` mm along each stroke: list of (N_i, 2) arrays."""
         return [resample(s.path, spacing) for s in self.strokes]
 
+    def reach(self):
+        """How far the design goes from its centre (0, 0), in mm."""
+        return max(float(np.hypot(*np.asarray(s.path, float).T).max()) for s in self.strokes)
+
+    def scaled(self, factor):
+        """The same design `factor` times as big, around its centre. Line widths stay the same.
+        The name says the scale, so what the ILC learns for each size is kept apart."""
+        f = float(factor)
+        if abs(f - 1.0) < 1e-9:
+            return self
+        return Design(f"{self.name}-x{f:.2f}", [Stroke(np.asarray(s.path, float) * f, s.width) for s in self.strokes])
+
+    def fit(self, pancake_mm, fill=0.8):
+        """Scaled so it reaches `fill` of the way from the centre to the edge of a pancake
+        `pancake_mm` across (bigger or smaller)."""
+        return self.scaled(fill * pancake_mm / 2 / self.reach())
+
     def to_json(self):
         return {"name": self.name,
                 "strokes": [{"width_mm": s.width, "path": np.round(s.path, 3).tolist()} for s in self.strokes]}
