@@ -11,8 +11,9 @@ across the driver's bridge pairs. Correct X2's shield-end cable using the
 old-contact order 1,3,2,4, then verify continuity before a powered test.
 
 The screenshot's wire colors are not confirmed to be X2's. The instructions use
-measured contact positions instead. Exact rated currents and measured VREFs are
-still unknown. No current increase or firmware reflash is prescribed as a cure
+measured contact positions instead. At the initial X2 repair stage exact rated currents and measured VREFs were
+unknown. The replacement Y rating is now sourced below; X1/X2 ratings and all
+actual VREFs remain unknown. No current increase or firmware reflash is prescribed as a cure
 for mixed coil wiring.
 
 ## Changes
@@ -61,3 +62,23 @@ No physical hardware was operated while producing this package.
 
 The root-level bench tool is the supported path for this repair. The older
 camera/drawing entry point remains a later assembled-system workflow.
+
+## Replacement Y and driver setup update
+
+- Modified existing repository files only; added no new repository files.
+- Restored the original MOTOR_TESTING.md stages 1-7 and added stage 0 for the
+  incomplete mechanism, coil verification, sourced Y specifications, per-driver
+  VREF proposals and five-step USB/battery measurement procedure. Later full sweeps
+  now use explicit arguments because the CLI defaults are intentionally gentle.
+- Identified new Y as STEPPERONLINE 17HS19-2004S1, S/N 202604300209: manufacturer
+  rates 2.0 A/phase, 1.6 ohms/phase and 1.8 degrees/step. Initial unloaded proposal
+  is Y VREF 0.25 V / nominal 0.50 A, with bounded conditional trials up to 0.40 V.
+  X1 and X2 remain provisional 0.15 V / nominal 0.30 A; their rated currents cannot
+  be established from winding resistance and are not guessed.
+- Preserved historical Y resistance readings and added an explicit current motor
+  map. Added blank replacement-Y cable readings to the existing CSV. No actual
+  VREF, repaired cable or powered-test result is fabricated.
+- Kept controllers and firmware unchanged: VREF requires a physical adjustment.
+  No pump wiring, supply-voltage increase or full-current Y operation is prescribed.
+- Manufacturer and TI sources are linked in MOTOR_TESTING.md. The low-VREF current
+  conversions are nominal because TI notes reduced accuracy below 1 V VREF.
