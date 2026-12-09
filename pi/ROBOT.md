@@ -1,11 +1,12 @@
 # The robot's motors and pump
 
-**For the current unassembled robot and X2 jitter, use
-[START_HERE_X2.md](../START_HERE_X2.md).** It records the measured cable fault,
-the current motor assignments, and the low-speed Windows bench commands. The
-remaining drawing, camera and pump examples describe a later assembled system.
-Do not copy their speed, holding-current or generic motor-current examples into
-the current bench test. Run the root-level bench utility's `check` instead.
+**Use [MOTOR_TESTING.md](../MOTOR_TESTING.md), stage 0, for the current unloaded
+bench and the replacement Y motor.** The same guide preserves the original staged
+plan through assembled-gantry tests; a complete structure is not required for its
+software, USB or electrical checks. The detailed X2 cable procedure remains in
+[START_HERE_X2.md](../START_HERE_X2.md). Drawing, calibration and full speed tests
+below require the later assembled system. Keep pump power disconnected for motor
+bench tests.
 
 The motors are driven by an **Arduino Uno** with a **CNC Shield V3** and **DRV8825** drivers, running **GRBL 1.1**. GRBL is the standard firmware for this board: it turns G-code into motor steps, moves both axes together in straight lines with smooth acceleration, and runs the pump with a PWM output.
 
@@ -35,7 +36,17 @@ Each 2 mm piece of the path is one line, for example `G1 X12.400 Y-3.100 F1200 S
 **The second X motor (A slot):** the shield has jumpers next to the A slot that choose which axis A copies. Set both of them (STEP and DIR) to **X**. Check the labels printed on your board. Both X motors then always get exactly the same steps.
 - If the two X motors turn in opposite directions and fight each other, turn the power off and swap the two wires of **one coil** on **one** of the motors. The two wires of a coil are the pair that makes the shaft hard to turn when you touch their ends together.
 
-**Motor current:** identify the carrier's documented VREF point and sense-resistor values before measuring. For a DRV8825 with 0.100-ohm sense resistors, the nominal peak current limit is `VREF / (5 * 0.100) = 2 * VREF`. This is not the motor's rated current. The exact current ratings of Bruce's three motor variants remain unconfirmed. Record each existing VREF and follow the current bench guide. Do not raise current to compensate for X2's mixed-coil cable. Carrier measurement points vary, so do not assume every adjusting screw is VREF.
+**Motor current:** the Y motor is now STEPPERONLINE **17HS19-2004S1**, rated
+**2.0 A/phase** by its manufacturer. X1 is Minebea 17PM-K142BP03CN in X; X2 is
+Creality 42-34(Z) in A cloning X, and their exact ratings remain unconfirmed.
+With the reported R100 DRV8825 carriers, nominal peak current is `2 * VREF`:
+initial short unloaded proposals are **X 0.15 V, Y 0.25 V, A 0.15 V**. They are
+not measured values or loaded-operation settings. Follow the per-motor table and
+power-state procedure in [MOTOR_TESTING.md, stage 0](../MOTOR_TESTING.md#0-current-bench-setup-motors-and-boards-only).
+Do not set Y to 2 A just because that is its motor rating, infer X ratings from
+resistance, or raise current to compensate for mixed windings. VREF is a physical
+adjustment; GRBL cannot set it. Identify the carrier's documented measurement
+point rather than assuming every screw is VREF.
 
 **Power:** 12–24 V into the shield's blue screw terminal (check + and −). The Uno itself gets its power from the Pi's USB cable.
 
@@ -149,10 +160,10 @@ There are no endstop switches, so **the nozzle's position when a command starts 
    python3 pi/robot_grbl.py pump 5
    ```
 
-3. Test the motors **without syrup**. Each axis goes 20 mm out and back in both directions at 5, 20 and 50 mm/s, then both axes move together corner to corner. The pump stays off the whole time, and the nozzle should end exactly where it started:
+3. Test the motors **without syrup**, beginning with the short checks in MOTOR_TESTING.md. The CLI defaults to 2 mm on Y at 1 mm/s. Only after assembly and progressively qualified speeds, request the original 20 mm / both axes / 5,20,50 mm/s sweep explicitly:
 
    ```bash
-   python3 pi/robot_grbl.py motors
+   python3 pi/robot_grbl.py motors 20 --axes xy --speeds 5,20,50
    ```
 
    Watch for:
