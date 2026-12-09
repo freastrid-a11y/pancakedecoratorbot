@@ -1,16 +1,25 @@
 # X2 repair and short bench tests
 
-Updated 8 December 2026 from Bruce's supplied ZIP and resistance screenshot.
+Updated for the replacement Y motor, STEPPERONLINE 17HS19-2004S1.
+Use [MOTOR_TESTING.md, stage 0](MOTOR_TESTING.md#0-current-bench-setup-motors-and-boards-only)
+for the current motor assignments, sourced Y specifications, per-driver VREF
+settings and five-step measurement procedure. The full original testing stages
+remain in that guide for later assembled-gantry checks.
 
 ## What the measurements establish
 
 | Motor role / shield slot | First measured winding | Second measured winding |
 |---|---|---|
 | X1 / X | contacts 1-2: 5.30 ohms | contacts 3-4: 5.40 ohms |
-| Y / Y | contacts 1-2: 1.6 ohms | contacts 3-4: 1.6 ohms |
+| Previous Y / Y (Shinano Kenshi, removed) | contacts 1-2: 1.6 ohms | contacts 3-4: 1.6 ohms |
 | X2 / A | contacts 1-3: 6.20 ohms | contacts 2-4: 6.30 ohms |
 
-The other four combinations are reported OL/open for each motor. No cable-motion
+These are historical readings taken before the Y replacement. The new
+STEPPERONLINE Y cable has not been measured; do not assign the old Y readings
+to it. Its manufacturer specifies black-green and red-blue windings; verify the
+final shield-facing contact pairs independently.
+
+The other four combinations are reported OL/open for each measured motor. No cable-motion
 intermittency was reported. The probe-short reading is 0.50 ohm. These are raw
 measurements. If that lead resistance applies to every reading, the approximate
 winding resistances are X1 4.8/4.9 ohms, Y 1.1/1.1 ohms and X2 5.7/5.8 ohms.
@@ -19,7 +28,7 @@ motor current or voltage, and no actual VREF values have been supplied yet.
 
 **X2 has a different contact order.** A standard CNC Shield V3 motor header
 connects one winding to its first adjacent pair and the other winding to its
-second adjacent pair. The working X1 and Y cables have that arrangement; X2's
+second adjacent pair. The measured X1 and previous Y cables have that arrangement; X2's
 reported pairs are interleaved. This is a strong explanation for its rocking.
 Physical testing after correction is still required to confirm the outcome.
 
@@ -64,31 +73,23 @@ first check is which pairs are connected. If the pattern differs, stop and send
 the six readings and connector photos. Do not increase VREF or run a motor test
 to compensate for an incorrect pair pattern.
 
-## 2. Record VREF separately
+## 2. Record and adjust VREF separately
 
-Measure the existing VREF on the drivers in X, Y and A using their documented
-VREF point against a confirmed GND. Meter leads go in COM and V/ohms, selector
-on DC volts. If the point is unidentified, identify the carrier from a photo
-before probing; an adjusting screw is not universally a documented VREF point.
+Follow [MOTOR_TESTING.md, stage 0](MOTOR_TESTING.md#0-current-bench-setup-motors-and-boards-only).
+For the reported R100 DRV8825 carriers, proposed initial targets are **X/X1 0.15 V,
+Y/replacement 0.25 V, A/X2 0.15 V**. These are not recorded measurements.
 
-For this measurement, leave all motor cables unplugged, power the Uno by USB
-and the shield from its battery, and keep pump power disconnected. Switch both
-supplies off again before connecting motors or changing a driver.
-
-For DRV8825 carriers with both sense resistors R100 (0.100 ohm), the nominal peak
-current limit in amps is `VREF / (5 * 0.100) = 2 * VREF`. The previously proposed
-0.15 V / 0.30 A is only an initial short, unloaded test candidate, not a verified
-motor rating. Record the actual values before changing any adjustment. If current
-adjustment is needed, follow the actual carrier procedure and remeasure; do not
-turn by an assumed fraction of a revolution. Send the X/Y/A readings before
-increasing current further. No software command in this package sets VREF.
-
-The shared battery is labelled 9-12.6 V, 3 A maximum. Do not raise its voltage to
-fix X2. The winding-order correction comes first.
+The new Y's 2.0 A/phase rating is sourced from STEPPERONLINE; X1/X2's rated currents
+remain unconfirmed. Resistance alone cannot establish those ratings. No software
+command adjusts VREF, and a current increase cannot repair mixed winding pairs.
+Keep the existing 9-12.6 V / 3 A battery; pump power remains disconnected during
+motor tests. Use the primary guide's five-step power-state table, not an assumed
+potentiometer rotation. All three actual VREF readings remain blank until measured.
 
 ## 3. Apply a gentle motion profile with battery power OFF
 
-Unzip this project to a new folder. Open PowerShell in its top-level folder.
+Use the existing Git checkout on the `hardware-bench-fix` branch. Open PowerShell
+in its top-level folder.
 Close Arduino Serial Monitor and every other serial client. COM4 is the last
 reported port; use the actual port if it changes.
 
@@ -117,11 +118,14 @@ and pump PWM configuration. It does not unlock alarms or reset EEPROM.
 The earlier session used $100=$101=160: nominal for 200 full steps/revolution,
 1/32 microsteps, a 20-tooth pulley and 2-mm belt pitch. This is not calibrated
 travel. Verify the current readback and jumpers. If those assumptions are correct
-and the scale must be set explicitly, with battery power still OFF use:
+and only new Y's scale needs correcting, with battery power still OFF use:
 
 ```powershell
-python pancake_hardware_test.py --port COM4 configure-bench --steps-per-mm 160
+python pancake_hardware_test.py --port COM4 send '$101=160'
 ```
+
+Do not change X's scale solely because Y was replaced. Both X motors share
+X STEP/DIR, so their travel per pulse must eventually be verified to match.
 
 Read and investigate any nonempty startup blocks ($N0/$N1) before motor power.
 Opening USB normally resets the Uno, so the pump must remain physically
@@ -160,8 +164,8 @@ Stop for shaft rocking, stalled motion, unexpected resets or heating. Keep the
 physical motor-power disconnect accessible. Ctrl+C requests an abort over USB;
 it cannot replace a physical power cutoff.
 
-After one-way moves are smooth, the commands in MOTOR_TESTING.md perform slow
-out-and-back checks. They intentionally reverse, which is different from jitter.
+After one-way moves are smooth, use only stage 0's short out-and-back commands
+in MOTOR_TESTING.md. Its stages 4-7 are the later assembled-gantry plan. They intentionally reverse, which is different from jitter.
 If direction correction is later needed, $3 changes the entire logical X axis,
 including A. It cannot independently reverse only X2. Correct a single motor's
 polarity within one verified winding, with all power off, after the coil grouping
@@ -170,7 +174,7 @@ has been established. Gantry direction must eventually be checked by belt travel
 ## What to send back
 
 - X2's six post-correction contact readings, plus a photo of the completed adapter/plug.
-- Measured driver VREF: X, Y and A.
+- Measured driver VREF: X, Y and A; all six readings for the replacement Y cable.
 - The `check` transcript and the exact jog log from `logs/`.
 - Whether each shaft rotates steadily, rocks without progressing, or only makes
   an audible whine while rotating. If a driver swap is repeated, label the boards
