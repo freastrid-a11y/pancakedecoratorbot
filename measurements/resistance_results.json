@@ -4,21 +4,115 @@
   "measurement_location": "four-contact shield-end motor cable plug, per supplied procedure",
   "probe_short_ohms": 0.5,
   "raw_readings_ohms": {
-    "X1": {"1-2": 5.3, "1-3": null, "1-4": null, "2-3": null, "2-4": null, "3-4": 5.4},
-    "Y": {"1-2": 1.6, "1-3": null, "1-4": null, "2-3": null, "2-4": null, "3-4": 1.6},
-    "X2": {"1-2": null, "1-3": 6.2, "1-4": null, "2-3": null, "2-4": 6.3, "3-4": null}
+    "X1": {
+      "1-2": 5.3,
+      "1-3": null,
+      "1-4": null,
+      "2-3": null,
+      "2-4": null,
+      "3-4": 5.4
+    },
+    "Y": {
+      "1-2": 1.6,
+      "1-3": null,
+      "1-4": null,
+      "2-3": null,
+      "2-4": null,
+      "3-4": 1.6
+    },
+    "X2": {
+      "1-2": null,
+      "1-3": 6.2,
+      "1-4": null,
+      "2-3": null,
+      "2-4": 6.3,
+      "3-4": null
+    }
   },
   "null_means": "OL/open as reported, not zero ohms",
-  "cable_movement_changed_readings_reported": {"X1": false, "Y": false, "X2": false},
+  "cable_movement_changed_readings_reported": {
+    "X1": false,
+    "Y": false,
+    "X2": false
+  },
   "last_reported_motor_map": {
-    "X1": {"slot": "X", "model": "Minebea 17PM-K142BP03CN"},
-    "Y": {"slot": "Y", "model": "Shinano Kenshi STA-42D2017-01"},
-    "X2": {"slot": "A cloning X", "model": "Creality 42-34(Z)"}
+    "X1": {
+      "slot": "X",
+      "model": "Minebea 17PM-K142BP03CN"
+    },
+    "Y": {
+      "slot": "Y",
+      "model": "Shinano Kenshi STA-42D2017-01"
+    },
+    "X2": {
+      "slot": "A cloning X",
+      "model": "Creality 42-34(Z)"
+    }
   },
   "x2_wire_color_order": null,
   "color_annotation_status": "User answered no/not sure when asked whether the screenshot's color labels describe X2; do not use them as a confirmed X2 pinout.",
-  "driver_vref_volts": {"X": null, "Y": null, "A": null},
+  "driver_vref_volts": {
+    "X": null,
+    "Y": null,
+    "A": null
+  },
   "inference": "X2 has interleaved winding pairs. Crossing the middle two shield-end conductors converts its pairs to 1-2 and 3-4 on a standard adjacent-pair motor output.",
   "physical_fix_tested": false,
-  "rated_currents_confirmed": false
+  "rated_currents_confirmed": false,
+  "measurement_scope": "Historical sheet before Y replacement. raw_readings_ohms.Y and last_reported_motor_map.Y describe the previous Shinano motor, not the new STEPPERONLINE Y.",
+  "current_motor_map": {
+    "X1": {
+      "slot": "X",
+      "model": "Minebea 17PM-K142BP03CN",
+      "rated_current_per_phase_a": null
+    },
+    "Y": {
+      "slot": "Y",
+      "model": "STEPPERONLINE 17HS19-2004S1",
+      "serial_number": "202604300209",
+      "rated_current_per_phase_a": 2.0,
+      "manufacturer_phase_resistance_ohms": 1.6,
+      "step_angle_degrees": 1.8,
+      "source": "https://www.omc-stepperonline.com/nema-17-bipolar-59ncm-84oz-in-2a-42x48mm-4-wires-w-1m-cable-connector-17hs19-2004s1",
+      "datasheet": "https://files.omc-stepperonline.com/17HS19-2004S1_Full_Datasheet.pdf",
+      "replacement_cable_measured": false
+    },
+    "X2": {
+      "slot": "A cloning X STEP and DIR",
+      "model": "Creality 42-34(Z)",
+      "rated_current_per_phase_a": null
+    }
+  },
+  "proposed_unloaded_bench_settings": {
+    "driver": "DRV8825",
+    "reported_sense_resistor_ohms": 0.1,
+    "nominal_current_formula": "I_limit_A = VREF_V / (5 * Rsense_ohms)",
+    "X": {
+      "vref_v": 0.15,
+      "nominal_peak_current_a": 0.3,
+      "motor_rating_verified": false,
+      "automatic_increase_allowed": false
+    },
+    "Y": {
+      "vref_v": 0.25,
+      "nominal_peak_current_a": 0.5,
+      "motor_rating_verified": true,
+      "conditional_next_vref_v": [
+        0.3,
+        0.35,
+        0.4
+      ],
+      "bench_cap_v": 0.4
+    },
+    "A": {
+      "vref_v": 0.15,
+      "nominal_peak_current_a": 0.3,
+      "motor_rating_verified": false,
+      "automatic_increase_allowed": false
+    },
+    "status": "Proposals only; not physically applied, measured or validated. Consult MOTOR_TESTING.md stage 0.",
+    "reference": "https://www.ti.com/lit/ds/symlink/drv8825.pdf",
+    "low_vref_caveat": "TI specifies degraded current accuracy below 1 V VREF; all converted currents are nominal."
+  },
+  "rated_currents_confirmed_scope": "Replacement Y only is sourced; X1 and X2 remain unknown."
 }
