@@ -11,6 +11,7 @@ Needs only numpy. decode_image() needs OpenCV or Pillow to read JPEG bytes.
 """
 import itertools
 import json
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -19,6 +20,30 @@ import numpy as np
 # (the extra dot at top right), so each dot in the photo can be matched to its position.
 CALIBRATION_DOTS = np.array([[-40, -40], [40, -40], [40, 40], [-40, 40], [18, -40]], float)
 CALIBRATION_DOT_MM = 6.0
+CALIBRATION_SIZE = 80.0      # mm: the side of the square CALIBRATION_DOTS make
+# `robot_grbl.py dots --size` writes the size it drew here, so `robot_loop.py calibrate` looks for the same pattern.
+DOTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration_dots.json")
+
+
+def calibration_dots(size=CALIBRATION_SIZE):
+    """CALIBRATION_DOTS scaled to a square `size` mm across. The corners are size x 0.71 mm from the
+    centre, so the pancake needs a diameter of at least about 1.6 x size (more if it's off-centre)."""
+    return CALIBRATION_DOTS * (float(size) / CALIBRATION_SIZE)
+
+
+def save_dots_size(size, path=None):
+    with open(path or DOTS_FILE, "w") as f:
+        json.dump({"size_mm": float(size), "dots_mm": calibration_dots(size).tolist(),
+                   "meaning": "the calibration dots last drawn by `robot_grbl.py dots`"}, f, indent=2)
+
+
+def load_dots_size(path=None):
+    """The square size of the dots last drawn (`robot_grbl.py dots --size`), or the default."""
+    path = path or DOTS_FILE
+    if not os.path.exists(path):
+        return CALIBRATION_SIZE
+    with open(path) as f:
+        return float(json.load(f)["size_mm"])
 
 
 # --------------------------------------------------------------------------- images
@@ -204,7 +229,9 @@ def calibrate(rgb, robot_dots=CALIBRATION_DOTS, threshold=55.0):
     found = blobs(syrup_mask(rgb, threshold), min_px=8)
     n = len(robot_dots)
     if len(found) < n:
-        raise ValueError(f"found {len(found)} dots in the photo, expected {n}")
+        raise ValueError(f"found {len(found)} dots in the photo, expected {n}. Only syrup inside the pancake's "
+                         "edge counts: if dots landed on or past the edge, draw them again on a bigger pancake, "
+                         "or closer together with `robot_grbl.py dots --size 50`, with the nozzle centred")
     found = sorted(found, key=lambda b: -b[2])[:n]          # the n biggest blobs
     pts = np.array([(x, y) for x, y, _ in found])
     best = None

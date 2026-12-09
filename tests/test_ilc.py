@@ -42,6 +42,26 @@ tmp = tempfile.mkdtemp()
 cal.save(os.path.join(tmp, "cal.json"))
 check(np.allclose(Calibration.load(os.path.join(tmp, "cal.json")).H, cal.H), "calibration saves and loads")
 
+# A small pancake (10 cm, like the waffles on the real robot): the 80 mm square's corners land
+# past its edge, where syrup isn't looked for; a 50 mm square fits.
+from ilc.vision import calibration_dots, save_dots_size, load_dots_size   # noqa: E402
+small = dict(pancake_center=(0.0, 0.0), pancake_diam=100.0)
+try:
+    calibrate(render(cam, dots=[(x, y, CALIBRATION_DOT_MM) for x, y in calibration_dots(80)], seed=3, **small),
+              calibration_dots(80))
+    check(False, "calibration: an 80 mm square on a 10 cm pancake can't be found")
+except ValueError as e:
+    check("--size" in str(e), "calibration: an 80 mm square on a 10 cm pancake fails, and says to use --size")
+cal50 = calibrate(render(cam, dots=[(x, y, CALIBRATION_DOT_MM) for x, y in calibration_dots(50)], seed=3, **small),
+                  calibration_dots(50))
+err = np.hypot(*(apply_h(cal50.H, test) - apply_h(cam.H, test)).T).max() / cal50.px_per_mm
+check(err < 0.6, f"calibration: a 50 mm square on a 10 cm pancake works, positions within {err:.2f} mm "
+                 "(including 70 mm out, beyond the dots)")
+f = os.path.join(tmp, "dots.json")
+check(load_dots_size(f) == 80, "calibration: the default square is 80 mm")
+save_dots_size(50, f)
+check(load_dots_size(f) == 50, "calibration: the size `dots --size` drew is saved for `calibrate`")
+
 # --- measuring known widths
 line = np.stack([np.linspace(-40, 40, 41), np.zeros(41)], 1)
 for w in (3.0, 5.0, 7.0):

@@ -262,6 +262,7 @@ class RobotConfig:
     axes: tuple = ("right", "down")   # which way the X motors / the Y motor move in the picture (load_axes())
     flip_y: bool = False      # old option: the Y motor moves up in the picture (same as axes y="up")
     dot_s: float = 0.6        # pump time per calibration dot
+    drop_wait: float = 0.5    # after each dot or drop, stay still this long so syrup still coming out joins it
 
 
 class Robot:
@@ -323,16 +324,21 @@ class Robot:
         self._travel((0.0, 0.0))
         self.g.wait_idle()
 
-    def dots(self, dots_mm, flow=None, seconds=None):
-        """Single syrup dots: travel to each point, stop, pump for `seconds` (default dot_s), go on.
-        Used for the camera calibration, and for designs made of drops (`draw --drops`)."""
+    def dots(self, dots_mm, flow=None, seconds=None, wait=None):
+        """Single syrup dots: travel to each point, stop, pump for `seconds` (default dot_s), then
+        stay still for `wait` seconds (default drop_wait) before going on. Thin syrup keeps running
+        out of the nozzle for a moment after the pump stops; without the wait, that lands as a
+        second drop once the nozzle has moved. Used for the camera calibration and `draw --drops`."""
         s = self._s(self.c.flow if flow is None else flow)
         t = self.c.dot_s if seconds is None else seconds
+        w = self.c.drop_wait if wait is None else wait
         for p in dots_mm:
             self._travel(p)
             self._pump_on(s)
             self.g.send(f"G4 P{t:.2f}", timeout=t + self.g.timeout)
             self.g.send("M5")
+            if w > 0:
+                self.g.send(f"G4 P{w:.2f}", timeout=w + self.g.timeout)   # pump off, nozzle still
         self._travel((0.0, 0.0))
         self.g.wait_idle()
 
@@ -488,9 +494,15 @@ def main():
     s.add_argument("--drops", type=float, metavar="MM",
                    help="no line: stop every MM mm along the design and pump one drop (no moving stream, so no splashing)")
     s.add_argument("--drop-time", type=float, default=0.5, metavar="S", help="seconds of pumping per drop (default 0.5)")
+    s.add_argument("--drop-wait", type=float, default=RobotConfig.drop_wait, metavar="S",
+                   help="seconds to stay still after each drop, so syrup still dripping joins it "
+                        f"instead of landing as a second drop (default {RobotConfig.drop_wait:g})")
     s.add_argument("--pulse", metavar="ON,OFF",
                    help="keep moving, but pump only for ON mm of path out of every ON+OFF mm, e.g. 4,8: a beaded line, less syrup")
-    sub.add_parser("dots", help="draw the camera calibration dots")
+    s = sub.add_parser("dots", help="draw the camera calibration dots")
+    s.add_argument("--size", type=float, default=80.0, metavar="MM",
+                   help="side of the dots' square (default 80). The pancake needs to be about 1.6x this across: "
+                        "50 for a 10 cm pancake")
     s = sub.add_parser("pancake", help="draw, photograph and learn (ILC); needs the camera server and calibration")
     s.add_argument("design")
     s.add_argument("--control", choices=["flow", "speed"], default="flow")
@@ -591,8 +603,9 @@ def main():
             sys.exit("draw: use --drops or --pulse, not both")
         if a.drops:
             drops = drop_points(pts, a.drops)
-            print(f"{len(drops)} drops, {a.drops:g} mm apart, {a.drop_time:g} s each at {a.flow:.0%}")
-            robot.dots(drops, a.flow, a.drop_time)
+            print(f"{len(drops)} drops, {a.drops:g} mm apart, {a.drop_time:g} s each at {a.flow:.0%}, "
+                  f"then {a.drop_wait:g} s still")
+            robot.dots(drops, a.flow, a.drop_time, a.drop_wait)
         elif a.pulse:
             try:
                 on, off = (float(v) for v in a.pulse.split(","))
@@ -604,8 +617,11 @@ def main():
         else:
             robot.draw(pts, [[a.flow] * len(x) for x in pts], control="flow")
     elif a.cmd == "dots":
-        from ilc import CALIBRATION_DOTS
-        robot.dots(CALIBRATION_DOTS)
+        from ilc import calibration_dots, save_dots_size
+        print(f"Calibration dots on a {a.size:g} mm square: needs a pancake at least {1.6 * a.size / 10:.0f} cm across, "
+              "centred under the nozzle")
+        robot.dots(calibration_dots(a.size))
+        save_dots_size(a.size)                   # so `robot_loop.py calibrate` looks for this size
     elif a.cmd == "pancake":
         from ilc import ILCSettings
         from ilc.robot_loop import RobotLoop

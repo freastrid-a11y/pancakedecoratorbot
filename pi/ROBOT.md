@@ -184,7 +184,7 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw heart
    ```
 
-   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`.
+   If the nozzle is high and the syrup splashes, or the pump only turns at a high `--flow`: `draw heart --drops 8` makes the design from separate drops (the nozzle stops for each, `--drop-time` seconds), and `draw spiral --pulse 4,8` keeps moving but pumps only 4 mm out of every 12 mm. Both can run at `--flow 1`. With thin syrup, a drop can come out as two: `--drop-wait 1` (stay still longer after each drop, default 0.5 s) and a shorter `--drop-time` fix that.
 
 6. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
 
@@ -195,6 +195,8 @@ Set up the directions with `axes` first (see "Directions" above), so `jog` moves
    ```bash
    python3 pi/ilc/robot_loop.py calibrate
    ```
+
+   The dots are the corners of an 80 mm square (plus one), and they must all land inside the pancake: the camera ignores syrup past its edge. On a smaller pancake use a smaller square, about 1/1.6 of the pancake's diameter: `dots --size 50` for a 10 cm waffle. `calibrate` uses the size you last drew.
 
 7. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 5 (options like `--flow` go before the command):
 
