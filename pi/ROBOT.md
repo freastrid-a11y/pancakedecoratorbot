@@ -167,7 +167,7 @@ There are no endstop switches, so **the nozzle's position when a command starts 
 5. Draw a heart with syrup, on paper or a pancake. Adjust `--flow` (pump 0–1) and `--speed` (mm/s) until the line is roughly 5 mm wide:
 
    ```bash
-   python3 pi/robot_grbl.py draw heart --flow 0.75 --speed 20
+   python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw heart
    ```
 
 6. Calibrate the camera. Start the camera server first (`python3 pi/camera_server.py --camera usb`), then draw the calibration dots on a pancake and run the calibration:
@@ -180,10 +180,10 @@ There are no endstop switches, so **the nozzle's position when a command starts 
    python3 pi/ilc/robot_loop.py calibrate
    ```
 
-7. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 4:
+7. Learn. Run this once per pancake: each run draws, photographs, measures and improves the next one. Use the `--flow` you found in step 5 (options like `--flow` go before the command):
 
    ```bash
-   python3 pi/robot_grbl.py pancake heart --flow 0.75
+   python3 pi/robot_grbl.py --flow 0.75 pancake heart
    ```
 
    ```bash
