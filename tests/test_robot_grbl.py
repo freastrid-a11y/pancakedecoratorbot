@@ -12,7 +12,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pi"))
 from robot_grbl import (Grbl, GrblError, Robot, RobotConfig, axes_matrix, check_settings,   # noqa: E402
-                        load_axes, picture_direction, save_axes)
+                        drop_points, load_axes, picture_direction, pulse_commands, save_axes)
 from ilc import get_design, CALIBRATION_DOTS                                   # noqa: E402
 
 GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000}
@@ -306,6 +306,7 @@ def run(*args, reject=None):
         except GrblError:
             exit_msg = "GrblError"
     nozzle = fake.pos.copy()
+    run.fake = fake
     return out.getvalue(), exit_msg
 
 
@@ -336,6 +337,36 @@ run("center", "set")
 run("send", "$32=1")
 out, msg = run("center")
 check(msg is None, "center: a setting sent with `send` doesn't")
+
+# --- dripping instead of a continuous line: draw --drops and --pulse
+heart_pts = get_design("heart").resampled()
+drops = drop_points(heart_pts, 8)
+gaps = np.linalg.norm(np.diff(drops, axis=0), axis=1)
+check(len(drops) == 20 and gaps.max() < 8.01 and gaps.min() > 6,
+      f"drops: a drop every 8 mm along the heart ({len(drops)} drops, gaps {gaps.min():.1f}-{gaps.max():.1f} mm)")
+check(np.linalg.norm(drops[-1] - drops[0]) > 4, "drops: a closed shape doesn't get two drops on the same spot")
+cmds = pulse_commands(heart_pts, 1.0, 4, 8)
+on = np.concatenate(cmds)
+check(set(on) == {0.0, 1.0} and abs(on.mean() - 1 / 3) < 0.05 and cmds[0][0] == 1.0,
+      f"pulse: pump on for 4 mm out of every 12 ({on.mean():.0%} of the path), starting on")
+
+before = nozzle.copy()
+text, msg = run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.4")
+check(msg is None and "20 drops" in text and np.allclose(nozzle, before), "draw --drops: runs and ends where it started")
+f = run.fake
+pumped = [(t, p) for t, p in f.dwells if p > 0]
+check(len(pumped) == 20 and all(t == 0.4 and p == 1000 for t, p in pumped),
+      "draw --drops: the pump really runs (full power, 0.4 s) at each of the 20 drops")
+check(all(d[2] == 0 for d in f.drawn), "draw --drops: the pump is never on while the nozzle moves")
+text, msg = run("--flow", "1", "draw", "spiral", "--pulse", "4,8")
+f = run.fake
+wet = np.mean([d[2] > 0 for d in f.drawn])
+check(msg is None and abs(wet - 1 / 3) < 0.05 and np.allclose(nozzle, before),
+      f"draw --pulse 4,8: the pump is on for about a third of the path ({wet:.0%}), at full power")
+_, msg = run("draw", "heart", "--drops", "8", "--pulse", "4,8")
+check(msg and "not both" in msg, "draw: --drops and --pulse together are refused")
+_, msg = run("draw", "heart", "--pulse", "4")
+check(msg and "ON,OFF" in msg, "draw: a --pulse without ON,OFF explains the format")
 rg.Grbl = real_grbl
 
 # --- errors
