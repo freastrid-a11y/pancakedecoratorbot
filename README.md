@@ -126,7 +126,7 @@ Add a line to the `TOPPINGS` list near the top of `script.js`:
 
 ## Tests
 
-To test the whole robot, from checking each part to decorating a pancake, follow [FULL_TEST.md](FULL_TEST.md).
+To test the whole robot, from checking each part to decorating a pancake, follow [FULL_TEST.md](FULL_TEST.md) (or print [docs/full-test.pdf](docs/full-test.pdf)).
 
 For testing by hand, from a laptop to real pancakes on the robot, see [TESTING.md](TESTING.md).
 

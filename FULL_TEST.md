@@ -24,7 +24,7 @@ The detailed guides for each part are still the reference. This one puts them in
 | [10. Several pancakes: learning](#10-several-pancakes-learning) | The robot improves its line | 30+ min |
 | [11. Cleaning up](#11-cleaning-up) | | 10 min |
 
-Write down what you find as you go. There's a [results sheet](#results-sheet) at the end.
+Write down what you find as you go. There's a [results sheet](#results-sheet) at the end. To print this guide, use [docs/full-test.pdf](docs/full-test.pdf) (rebuild it with `python docs/build_full_test_pdf.py` after changing this page).
 
 > **Safety**
 > - **Always switch off the 12–24 V power before plugging or unplugging a motor, a driver or the pump.** A DRV8825 driver is destroyed if a motor is unplugged while it's powered.
