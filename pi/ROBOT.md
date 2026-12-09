@@ -110,25 +110,31 @@ Send each setting with `python3 pi/robot_grbl.py send '$32=1'`. Use single quote
 | `$100`, `$101` | steps per mm for X and Y | GT2 belt on a 20-tooth pulley: **160** at 1/32 microstepping, **80** at 1/16. Then measure (below). |
 | `$110`, `$111` | `3000` | Top speed, mm per minute (50 mm/s) |
 | `$120`, `$121` | `300` | Acceleration, mm/s². Lower it if the motors skip or the gantry shakes. |
-| `$3` | `0`, `1`, `2` or `3` | Reverses X (1), Y (2) or both (3). See "Directions" below. |
+| `$3` | `0` | Reverses X (1), Y (2) or both (3). Not needed for the camera's directions: `axes` takes care of those (see "Directions" below). |
 
 **Measure steps per mm.** Put a pen mark at the nozzle's position, then:
 
 ```bash
-python3 pi/robot_grbl.py jog 100 0
+python3 pi/robot_grbl.py jog --motors 100 0
 ```
 
-Measure how far it actually moved, then set `$100` = current value × 100 ÷ measured distance. Do the same for Y with `jog 0 100` and `$101`.
+Measure how far it actually moved, then set `$100` = current value × 100 ÷ measured distance. Do the same for the Y motor with `jog --motors 0 100` and `$101`. (`--motors` moves the X motors and the Y motor themselves, whichever way they go in the camera picture.)
 
-**Directions.** The designs use mm from the pancake centre, with **+x to the right and +y towards the bottom of the camera image**. Check with the camera's live view open:
-- `jog 20 0` should move the nozzle right in the picture. If it goes left, reverse X with `$3`.
-- `jog 0 20` should move it down in the picture. If it goes up, reverse Y with `$3`.
+**Directions.** Designs, `jog` and every drawing command use mm from the pancake centre in **the camera picture's directions: +x towards the right edge of the picture, +y towards the bottom edge**. ("Down" means towards the bottom of the picture on the screen, not the nozzle's height.) Which way each motor moves in the picture depends on how the camera and the motors are mounted, so measure it once, with the camera's live view open:
 
-If the directions are wrong, the camera calibration fails with "could not match the dots".
+```bash
+python3 pi/robot_grbl.py axes
+```
+
+It moves the X motors 20 mm and asks which way the nozzle moved on the screen (right, left, up or down), moves back, then does the same for the Y motor. The answers are saved in `pi/robot_axes.json`, and every command uses them from then on. If you already know them: `axes --x down --y left`. Then check: `jog 20 0` should move the nozzle right in the picture, and `jog 0 20` down.
+
+Run `axes` again whenever the camera is moved or turned, `$3` changes or a motor is rewired, then redo the camera calibration. If the directions are wrong, the calibration fails with "could not match the dots". The motor test (`motors`) and `jog --motors` ignore these directions and move the motors' own axes.
 
 ## 5. First runs
 
 There are no endstop switches, so **the nozzle's position when a command starts is the pancake centre**. Every drawing command returns there at the end. Don't move the gantry by hand between runs.
+
+Set up the directions with `axes` first (see "Directions" above), so `jog` moves the way you see it in the camera picture.
 
 1. Line up the nozzle over the centre of where the pancake will be. Jog in steps (mm), for example `jog -5 0`:
 
@@ -150,7 +156,7 @@ There are no endstop switches, so **the nozzle's position when a command starts 
 
    Watch for:
    - **Both X motors turning together**, with the belt staying tight on both sides. If one fights the other, see "The second X motor" in the wiring section.
-   - **Directions:** `X +` should move right in the camera picture and `Y +` down. If not, change `$3`.
+   - **Straight moves:** each axis moves along one line only. (`X +` here is the X motors' own direction; which way that is in the picture is what `axes` measures.)
    - **Skipping:** a clicking or grinding sound, or the nozzle not coming back to its pen mark, means lost steps. Lower `$120`/`$121` (acceleration) or `$110`/`$111` (top speed), or raise the driver current a little.
    - **Hot motors or drivers:** warm is fine, too hot to touch for a few seconds means the current limit is too high.
 
@@ -196,11 +202,11 @@ Add `-v` before the command (`python3 pi/robot_grbl.py -v draw heart`) to see ev
 
 ```python
 import sys; sys.path.insert(0, "pi")
-from robot_grbl import Grbl, Robot, RobotConfig
+from robot_grbl import Grbl, Robot, RobotConfig, load_axes
 from ilc import ILCSettings
 from ilc.robot_loop import RobotLoop
 
-robot = Robot(Grbl("/dev/ttyACM0"), RobotConfig(speed=20))   # here = the pancake centre
+robot = Robot(Grbl("/dev/ttyACM0"), RobotConfig(speed=20, axes=load_axes()))   # here = the pancake centre
 loop = RobotLoop(ILCSettings(control="flow", nominal=0.75))
 for _ in range(5):
     input("Put a new pancake down and press Enter ")

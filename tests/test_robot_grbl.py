@@ -10,7 +10,8 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pi"))
-from robot_grbl import Grbl, GrblError, Robot, RobotConfig, check_settings   # noqa: E402
+from robot_grbl import (Grbl, GrblError, Robot, RobotConfig, axes_matrix, check_settings,   # noqa: E402
+                        load_axes, picture_direction, save_axes)
 from ilc import get_design, CALIBRATION_DOTS                                   # noqa: E402
 
 GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000}
@@ -165,6 +166,58 @@ fake = FakeGrbl()
 robot = Robot(Grbl(ser=fake, timeout=1))
 robot.motor_test(10, (5,), axes="y", say=said.append)
 check(all(d[1][0] == 0 for d in fake.drawn) and len(fake.drawn) == 4, "motor test: --axes y moves only Y")
+
+# --- motor directions in the camera picture (`axes`)
+# A robot like the one this was written for: the X motors move the nozzle down in the picture,
+# the Y motor moves it left.
+MOTOR_TO_PICTURE = {"x": np.array([0, 1]), "y": np.array([-1, 0])}
+
+
+def in_picture(motor_xy):
+    return motor_xy[0] * MOTOR_TO_PICTURE["x"] + motor_xy[1] * MOTOR_TO_PICTURE["y"]
+
+
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1))
+answers = iter(["", "Down", "", "l"])          # Enter, the X answer, Enter, the Y answer
+found = robot.find_axes(lambda q: next(answers), 20, say=lambda t: None)
+check(found == ("down", "left"), "axes: the answers become the saved directions")
+check(np.allclose(fake.pos, 0), "axes: each motor goes back after moving")
+check([l for l in fake.lines if l.startswith("$J")][:2] == ["$J=G91 X20.000 Y0.000 F3000", "$J=G91 X-20.000 Y0.000 F3000"],
+      "axes: moves the X motors on their own first")
+answers = iter(["", "sideways", "right", "", "r"])
+try:
+    robot.find_axes(lambda q: next(answers), 20, say=lambda t: None)
+    check(False, "axes: two answers on the same line are refused")
+except ValueError as e:
+    check("left/right" in str(e), "axes: two answers on the same line are refused (and unclear ones asked again)")
+check([picture_direction(t) for t in ("U", "towards the bottom", "top edge", "nope")] == ["up", "down", "up", None],
+      "axes: understands r/l/u/d, words and top/bottom")
+
+fake = FakeGrbl()
+robot = Robot(Grbl(ser=fake, timeout=1), RobotConfig(axes=("down", "left")))
+robot.jog(20, 0)
+check(np.allclose(in_picture(fake.pos), [20, 0]), "with axes set, jog 20 0 moves right in the picture")
+robot.jog(-20, 20)
+check(np.allclose(in_picture(fake.pos), [0, 20]), "with axes set, jog 0 20 moves down in the picture")
+robot.jog(0, -20)
+fake.drawn.clear()
+pts = get_design("heart").resampled()
+robot.draw(pts, [[0.5] * len(x) for x in pts])
+drawn = np.array([in_picture(d[1]) for d in fake.drawn if d[2] > 0])
+want = np.vstack([x[1:] for x in pts])
+check(np.allclose(drawn, want, atol=1e-3), "with axes set, a design lands in the picture the right way up")
+fake.drawn.clear()
+robot.motor_test(10, (5,), axes="x", say=lambda t: None)
+check(all(d[1][1] == 0 for d in fake.drawn), "the motor test still moves the motors' own X axis")
+
+import tempfile, os                                                          # noqa: E401,E402
+path = os.path.join(tempfile.mkdtemp(), "robot_axes.json")
+check(load_axes(path) is None, "axes: none saved yet")
+save_axes("down", "left", path)
+check(load_axes(path) == ("down", "left"), "axes: saved and loaded again")
+check(axes_matrix() == ((1, 0), (0, 1)) and axes_matrix("right", "up") == ((1, 0), (0, -1)),
+      "axes: the default changes nothing, and y=up is the old --flip-y")
 
 # --- errors
 fake = FakeGrbl(reject="G1")

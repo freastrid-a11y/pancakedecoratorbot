@@ -315,7 +315,7 @@ G0 X0.000 Y0.000                   <span class="c">back to the centre for the ne
   <li><b>Upload GRBL to the Uno</b> (next page).</li>
   <li>Enter the GRBL settings: <code>$32=1</code>, <code>$30=1000</code>, <code>$1=255</code>, speeds, acceleration (<code>ROBOT.md</code>, section 4).</li>
   <li>Measure steps per mm with <code>jog 100 0</code> and a ruler, and correct <code>$100</code> / <code>$101</code>.</li>
-  <li>Check the directions against the camera picture: +x is right, +y is down in the picture. Fix with <code>$3</code>.</li>
+  <li>Set up the directions once, with the camera's live view open: <code>python3 pi/robot_grbl.py axes</code>. It asks which way each motor moves in the picture, so that +x is right and +y is down in the picture from then on.</li>
   <li>Find a pump setting and speed that give about a 5 mm line: <code>--flow 0.75 --speed 20 draw heart</code> (options go before the command).</li>
   <li>Calibrate the camera: <code>dots</code>, then <code>python3 pi/ilc/robot_loop.py calibrate</code>.</li>
 </ol>
