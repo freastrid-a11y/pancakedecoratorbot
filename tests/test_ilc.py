@@ -32,6 +32,16 @@ pts = d.resampled(2.0)[0]
 steps = np.hypot(*np.diff(pts, axis=0).T)
 check(abs(np.median(steps) - 2.0) < 0.05 and steps.min() > 1.0, f"heart resampled every {np.median(steps):.2f} mm")
 
+# --- scaling a design to fit a smaller pancake
+sp = get_design("spiral")
+small_sp = sp.fit(100)
+check(abs(sp.reach() - 52.3) < 0.5 and abs(small_sp.reach() - 40) < 1e-6,
+      f"fit: the spiral (reaches {sp.reach():.0f} mm) fits a 10 cm pancake, reaching 40 mm")
+check(small_sp.name == "spiral-x0.76" and small_sp.strokes[0].width == sp.strokes[0].width,
+      "fit: the scaled design has its own name (learned separately) and the same line width")
+check(sp.scaled(1.0) is sp and abs(get_design("heart").scaled(1.5).reach() - 1.5 * get_design("heart").reach()) < 1e-9,
+      "scaled: x1 is the same design, x1.5 is 1.5 times as big")
+
 # --- calibration
 dots = [(x, y, CALIBRATION_DOT_MM) for x, y in CALIBRATION_DOTS]
 cal = calibrate(render(cam, dots=dots, seed=3))

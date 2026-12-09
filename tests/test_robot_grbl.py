@@ -414,6 +414,18 @@ first_move = next(i for i, l in enumerate(f.lines) if l.startswith("G0"))
 check(prompts[2][2] <= first_move, "--prime: nothing moves until the cup is taken away")
 check(np.allclose(nozzle, before) and sum(p == 600 for t, p in f.dwells) == 20,
       "--prime: then draws the 20 drops at --flow as usual, and ends where it started")
+before = nozzle.copy()
+text, msg = run("draw", "spiral", "--fit", "100")
+f = run.fake
+reach = max(np.hypot(*(d[1])) for d in f.drawn)
+check(msg is None and abs(reach - 40) < 0.5 and "x0.76" in text and np.allclose(nozzle, before),
+      f"draw --fit 100: the spiral reaches {reach:.1f} mm, inside a 10 cm waffle, and ends where it started")
+text, msg = run("--flow", "1", "draw", "spiral", "--fit", "100", "--drops", "8")
+check(msg is None and max(np.hypot(*(np.array([float(v) for v in re.findall(r"[XY](-?[\d.]+)", l)])))
+                          for l in run.fake.lines if l.startswith("G0")) <= 40.01,
+      "draw --fit 100 --drops 8: the drops fit too")
+_, msg = run("draw", "spiral", "--fit", "100", "--scale", "0.5")
+check(msg and "not both" in msg, "draw: --fit and --scale together are refused")
 rg.Grbl = real_grbl
 
 # --- errors

@@ -460,6 +460,23 @@ def pulse_commands(strokes, flow, on_mm, off_mm):
     return [np.where(np.mod(_arc_lengths(pts) + 1e-9, period) < on_mm, float(flow), 0.0) for pts in strokes]
 
 
+def sized_design(name, fit=None, scale=None, say=print):
+    """A design by name or file, scaled with --fit (pancake diameter, mm) or --scale (factor)."""
+    from ilc import get_design
+    design = get_design(name)
+    if fit and scale:
+        sys.exit("use --fit or --scale, not both")
+    before = design.reach()
+    if fit:
+        design = design.fit(fit)
+    elif scale:
+        design = design.scaled(scale)
+    if fit or scale:
+        say(f"{name}: scaled x{design.reach() / before:.2f}, now reaches {design.reach():.0f} mm from the centre "
+            f"(fits a pancake {2 * design.reach() / 0.8:.0f} mm across or more)")
+    return design
+
+
 def square(size):
     import numpy as np
     h = size / 2
@@ -501,6 +518,9 @@ def main():
     s.add_argument("design")
     s.add_argument("--prime", action="store_true",
                    help="first fill the tube: run the pump (full power) until you press Enter, then draw")
+    s.add_argument("--fit", type=float, metavar="MM",
+                   help="scale the design to fit a pancake MM across (it reaches 80%% of the way to the edge)")
+    s.add_argument("--scale", type=float, metavar="F", help="scale the design F times (e.g. 0.75); line width stays the same")
     s.add_argument("--drops", type=float, metavar="MM",
                    help="no line: stop every MM mm along the design and pump one drop (no moving stream, so no splashing)")
     s.add_argument("--drop-time", type=float, default=0.5, metavar="S", help="seconds of pumping per drop (default 0.5)")
@@ -519,6 +539,9 @@ def main():
     s.add_argument("design")
     s.add_argument("--control", choices=["flow", "speed"], default="flow")
     s.add_argument("--no-learn", action="store_true")
+    s.add_argument("--fit", type=float, metavar="MM",
+                   help="scale the design to fit a pancake MM across (it reaches 80%% of the way to the edge)")
+    s.add_argument("--scale", type=float, metavar="F", help="scale the design F times (e.g. 0.75); line width stays the same")
     s.add_argument("--prime", action="store_true",
                    help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s.add_argument("--server", default="http://localhost:8000")
@@ -613,8 +636,7 @@ def main():
             robot.c.flow, robot.c.prime_s = 0.0, 0.0
         robot.draw([square(a.size)], [[a.speed] * 5], control="speed")
     elif a.cmd == "draw":
-        from ilc import get_design
-        pts = get_design(a.design).resampled()
+        pts = sized_design(a.design, a.fit, a.scale).resampled()
         if a.drops and a.pulse:
             sys.exit("draw: use --drops or --pulse, not both")
         if a.drops:
@@ -644,7 +666,8 @@ def main():
         nominal = a.flow if a.control == "flow" else a.speed
         lo, hi = (0.05, 1.0) if a.control == "flow" else (0.4 * a.speed, 2.0 * a.speed)
         loop = RobotLoop(ILCSettings(control=a.control, nominal=nominal, lo=lo, hi=hi), server=a.server)
-        report = loop.pancake(a.design, lambda pts, cmd: robot.draw(pts, cmd, control=a.control),
+        report = loop.pancake(sized_design(a.design, a.fit, a.scale),
+                              lambda pts, cmd: robot.draw(pts, cmd, control=a.control),
                               learn=not a.no_learn)
         print(report["stats"])
     if a.cmd in ("motors", "square", "draw", "dots", "pancake"):

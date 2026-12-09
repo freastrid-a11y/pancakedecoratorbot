@@ -45,7 +45,7 @@ Write down what you find as you go. There's a [results sheet](#results-sheet) at
 - [ ] A laptop, tablet or phone on the same Wi-Fi as the Pi, for the display
 - [ ] A multimeter, a ruler, a pen, masking tape
 - [ ] Paper (plain white, a few sheets), a cup of warm water, paper towels
-- [ ] Chocolate syrup (or another sauce), pancakes (cooked and cooled a little, **at least 12 cm across**), toppings (blueberries, strawberry slices…)
+- [ ] Chocolate syrup (or another sauce), pancakes (cooked and cooled a little, ideally **at least 12 cm across**; smaller ones work with `--fit`, stage 8), toppings (blueberries, strawberry slices…)
 
 **Set up the bench**
 
@@ -366,6 +366,14 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
    ```
 
    - [ ] Each design is recognisable and fits on a 12 cm circle.
+
+   **Smaller pancakes:** the heart, star, smiley and A reach about 31–35 mm from the centre, so they fit a 9–10 cm pancake as they are. The spiral reaches 52 mm and needs about 12 cm. `--fit` scales any design to the pancake's diameter in mm (it then reaches 80% of the way to the edge), and works with `--drops` and `--pulse` too:
+
+   ```bash
+   python3 pi/robot_grbl.py --flow 1 draw spiral --fit 100 --drops 8
+   ```
+
+   Measure your pancake and use its real diameter. `--scale 0.75` scales by a fixed amount instead. The line width stays the same, so the spiral's arms get closer: about 17 mm apart on a 10 cm pancake instead of 22 mm. `pancake` takes `--fit` and `--scale` too, and learns each size separately.
 
 Syrup is thicker when cold. Test at the temperature you'll use it at, and expect the setting to drift a little during the day.
 
