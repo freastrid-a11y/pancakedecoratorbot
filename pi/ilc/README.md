@@ -150,7 +150,7 @@ heart        flow     6 pancakes   width error (mm): 0.72 -> 0.33 -> 0.92 -> 0.2
 Single pancakes jump around: a warmer bottle of syrup or a differently browned pancake changes the width by 10–20%. Judge the trend over several pancakes, not one.
 
 **Before using it on the robot, check:**
-- The robot's coordinates must match the designs: mm, centred on the design, with +y pointing towards the bottom of the camera image. The calibration takes care of the camera's rotation and offset, but not of a mirrored axis. If `calibrate` fails with "could not match the dots", the y axis is probably flipped.
+- The robot's coordinates must match the designs: mm, centred on the design, with +y pointing towards the bottom of the camera image. On this robot, `python3 pi/robot_grbl.py axes` sets that up (see [pi/ROBOT.md](../ROBOT.md)). The calibration takes care of the camera's rotation and offset, but not of a mirrored axis. If `calibrate` fails with "could not match the dots", the y axis is probably flipped.
 - `nominal` should be the pump setting (or speed) that gives roughly the right width today. ILC fixes the details, not a setting that's far off.
 - Make the commands limits (`lo`, `hi`) match what the pump or motors can actually do.
 

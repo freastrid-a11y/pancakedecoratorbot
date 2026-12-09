@@ -15,14 +15,15 @@ The detailed guides for each part are still the reference. This one puts them in
 | [1. Automated tests](#1-automated-tests) | The code, with no hardware | 5 min |
 | [2. The camera and the display](#2-the-camera-and-the-display) | Pi, camera, camera server, display screen | 15 min |
 | [3. The Arduino and GRBL](#3-the-arduino-and-grbl) | The Pi can talk to the motor board, settings are right | 5 min |
-| [4. The motors](#4-the-motors) | All three steppers, directions, no lost steps | 30 min |
-| [5. The pump](#5-the-pump) | The pump turns, the right way, at the right speed | 15 min |
-| [6. Dry run](#6-dry-run-everything-moving-no-syrup) | Motors and camera together, no syrup | 10 min |
-| [7. Syrup on paper](#7-syrup-on-paper) | Line width: finding `--flow` and `--speed` | 20 min |
-| [8. Camera calibration](#8-camera-calibration) | Camera pixels match robot millimetres | 15 min |
-| [9. The first decorated pancake](#9-the-first-decorated-pancake) | The whole thing, start to finish | 15 min |
-| [10. Several pancakes: learning](#10-several-pancakes-learning) | The robot improves its line | 30+ min |
-| [11. Cleaning up](#11-cleaning-up) | | 10 min |
+| [4. The motors](#4-the-motors) | All three steppers, no lost steps | 30 min |
+| [5. Directions](#5-directions-the-motors-and-the-camera-picture) | Which way each motor moves in the camera picture | 10 min |
+| [6. The pump](#6-the-pump) | The pump turns, the right way, at the right speed | 15 min |
+| [7. Dry run](#7-dry-run-everything-moving-no-syrup) | Motors and camera together, no syrup | 10 min |
+| [8. Syrup on paper](#8-syrup-on-paper) | Line width: finding `--flow` and `--speed` | 20 min |
+| [9. Camera calibration](#9-camera-calibration) | Camera pixels match robot millimetres | 15 min |
+| [10. The first decorated pancake](#10-the-first-decorated-pancake) | The whole thing, start to finish | 15 min |
+| [11. Several pancakes: learning](#11-several-pancakes-learning) | The robot improves its line | 30+ min |
+| [12. Cleaning up](#12-cleaning-up) | | 10 min |
 
 Write down what you find as you go. There's a [results sheet](#results-sheet) at the end. To print this guide, use [docs/full-test.pdf](docs/full-test.pdf) (rebuild it with `python docs/build_full_test_pdf.py` after changing this page).
 
@@ -169,14 +170,9 @@ Follow [MOTOR_TESTING.md](MOTOR_TESTING.md) stages 3 to 6. It's the longest part
    python3 pi/robot_grbl.py motors
    ```
 
-5. Measure 100 mm jogs and a 60 mm square (MOTOR_TESTING.md stage 6).
+5. Measure 100 mm moves of each motor and a 60 mm square (MOTOR_TESTING.md stage 6).
 
-**Directions, with the camera's live view open on the display:**
-
-- [ ] `python3 pi/robot_grbl.py jog 20 0` moves the nozzle **right** in the picture.
-- [ ] `python3 pi/robot_grbl.py jog 0 20` moves it **down** in the picture.
-
-If one is backwards, fix it with `$3` (`1` reverses X, `2` reverses Y, `3` both), e.g. `python3 pi/robot_grbl.py send '$3=2'`. Getting this right now saves the camera calibration from failing later. Jog back afterwards (`jog -20 0`, `jog 0 -20`).
+The motor test moves the motors' own axes: **X** is the two X motors, **Y** is the Y motor. Which way that is in the camera picture doesn't matter yet: stage 5 sorts it out.
 
 - [ ] Both X motors turn together, with no clicking, and the nozzle comes back to the pen mark after three runs in a row.
 
@@ -184,7 +180,68 @@ Don't go on until the motors pass. Every later stage depends on the nozzle never
 
 ---
 
-## 5. The pump
+## 5. Directions: the motors and the camera picture
+
+Every command after this one works in **the camera picture's directions**, as you see them on the display's screen:
+
+- `jog 20 0` moves the nozzle 20 mm towards the **right edge** of the picture.
+- `jog 0 20` moves it 20 mm towards the **bottom edge** of the picture.
+
+"Up" and "down" here mean towards the top and bottom edges of the picture on the screen, never the nozzle's height. The nozzle always stays at the same height; it only moves around flat, above the plate.
+
+The motors don't know where the camera is, so this stage measures which way each motor moves in the picture, once, and saves it. After that, the robot turns every move to match the picture. You don't need to change `$3` or rewire anything.
+
+1. Start the camera server (if it isn't running), open the display's live view, and make sure the nozzle is in the picture.
+2. Check the nozzle has 20 mm of free room in every direction.
+3. Run:
+
+   ```bash
+   python3 pi/robot_grbl.py axes
+   ```
+
+4. Press Enter, and the **X motors** move the nozzle 20 mm. Look at the live view and type which way the nozzle moved on the screen: `right`, `left`, `up` (towards the top edge) or `down` (towards the bottom edge). It then moves back.
+5. The same for the **Y motor**.
+
+   ```
+   Next: the X motors move the nozzle 20 mm. Press Enter to move
+   Which way did the nozzle move in the camera picture? ...: down
+   Next: the Y motor moves the nozzle 20 mm. Press Enter to move
+   Which way did the nozzle move in the camera picture? ...: left
+   Saved in .../pi/robot_axes.json: the X motors move down and the Y motor moves left in the picture.
+   ```
+
+   One answer must be left or right, and the other up or down. If both are left/right (or both up/down), it says so and saves nothing: run it again and watch closely.
+
+6. Check it, watching the live view:
+
+   ```bash
+   python3 pi/robot_grbl.py jog 20 0
+   ```
+
+   ```bash
+   python3 pi/robot_grbl.py jog -20 0
+   ```
+
+   ```bash
+   python3 pi/robot_grbl.py jog 0 20
+   ```
+
+   ```bash
+   python3 pi/robot_grbl.py jog 0 -20
+   ```
+
+   - [ ] `jog 20 0` moves the nozzle towards the **right edge** of the picture, and `jog -20 0` brings it back.
+   - [ ] `jog 0 20` moves it towards the **bottom edge** of the picture, and `jog 0 -20` brings it back.
+
+If you already know the answers, you can skip the questions, e.g. `python3 pi/robot_grbl.py axes --x down --y left`.
+
+**Run `axes` again** whenever you move or turn the camera, change `$3`, or swap a motor's wires. Then redo the camera calibration (stage 9).
+
+The camera should look **straight down** at the plate from above (stage 0). If it looks at the plate from the side, at an angle, the pancake looks oval in the picture and the topping circles come out the wrong size.
+
+---
+
+## 6. The pump
 
 Test with **water** first: it's easy to clean up, and it shows the direction and the flow without wasting syrup.
 
@@ -229,7 +286,7 @@ Test with **water** first: it's easy to clean up, and it shows the direction and
 
 ---
 
-## 6. Dry run: everything moving, no syrup
+## 7. Dry run: everything moving, no syrup
 
 This checks a whole drawing's moves with the camera watching, before any syrup is used. Put a pancake (or a paper circle the same size) on the plate.
 
@@ -259,7 +316,7 @@ This checks a whole drawing's moves with the camera watching, before any syrup i
 
 ---
 
-## 7. Syrup on paper
+## 8. Syrup on paper
 
 Now find the pump setting and speed that give a good line, about **5 mm wide**. Use paper, not pancakes: it's cheap and you can measure the line with a ruler.
 
@@ -294,9 +351,9 @@ Syrup is thicker when cold. Test at the temperature you'll use it at, and expect
 
 ---
 
-## 8. Camera calibration
+## 9. Camera calibration
 
-This teaches the code where each robot millimetre lands in the camera's picture. It's needed for the learning loop (stage 10). Redo it whenever the camera or the robot moves.
+This teaches the code where each robot millimetre lands in the camera's picture. It's needed for the learning loop (stage 11). Redo it whenever the camera or the robot moves, and after running `axes` again.
 
 1. Put a pancake on the plate, centred under the nozzle. Check the camera server is still running.
 2. Draw the five calibration dots (a 80 mm square plus one extra dot):
@@ -314,13 +371,13 @@ This teaches the code where each robot millimetre lands in the camera's picture.
 
    - [ ] It finds all 5 dots and saves `pi/ilc/calibration.json`.
 
-If it says *could not match the dots*, an axis direction is probably wrong: go back to the direction check in [stage 4](#4-the-motors). If it can't find 5 dots, look at http://raspberrypi.local:8000/api/snapshot.jpg: dots too small (raise `--flow`), too close to the pancake's edge (use a bigger pancake), or a glare spot.
+If it says *could not match the dots*, an axis direction is probably wrong: run the direction setup again ([stage 5](#5-directions-the-motors-and-the-camera-picture)). If it can't find 5 dots, look at http://raspberrypi.local:8000/api/snapshot.jpg: dots too small (raise `--flow`), too close to the pancake's edge (use a bigger pancake), or a glare spot.
 
 The dots pancake can be eaten.
 
 ---
 
-## 9. The first decorated pancake
+## 10. The first decorated pancake
 
 The whole thing, start to finish. Ideally ask someone who hasn't seen the robot to do the topping part.
 
@@ -366,11 +423,11 @@ The whole thing, start to finish. Ideally ask someone who hasn't seen the robot 
 
 ---
 
-## 10. Several pancakes: learning
+## 11. Several pancakes: learning
 
 Each `pancake` run learns from the last one for that design. Most of the improvement comes in the first 3 pancakes.
 
-1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself, so it should be), and run the same command as stage 9:
+1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself, so it should be), and run the same command as stage 10:
 
    ```bash
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 pancake heart
@@ -397,7 +454,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 
 ---
 
-## 11. Cleaning up
+## 12. Cleaning up
 
 1. Take the pump's inlet out of the syrup. Run it into a cup until it's empty: `python3 pi/robot_grbl.py --flow 1 pump 5`.
 2. Put the inlet in **warm water** and pump it through until the water runs clear, then pump air to empty it.
@@ -419,9 +476,10 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 | Pump runs backwards | Swap OUT1 and OUT2 (power off) |
 | Blobs all along the line | `$32` isn't 1 (laser mode) |
 | Drawing is off-centre on the pancake | Re-centre the nozzle with `jog`; don't move the gantry by hand between runs |
-| Drawing is mirrored or upside down in the photo | `$3` directions (stage 4) |
-| `calibration.json not found` | Run stage 8, or use `draw` instead of `pancake` |
-| `could not match the dots` | An axis direction is wrong (stage 4) |
+| Drawing is mirrored, turned or upside down in the photo | Run `python3 pi/robot_grbl.py axes` again (stage 5) |
+| `calibration.json not found` | Run stage 9, or use `draw` instead of `pancake` |
+| A note says *the motor directions aren't set up yet* | Run `python3 pi/robot_grbl.py axes` (stage 5) |
+| `could not match the dots` | The directions are wrong: run `axes` again (stage 5) |
 | The display didn't take the photo after the robot finished | The auto-photo box is unticked, the live view wasn't on, or the robot is talking to a different server (`pancake --server http://...`) |
 | Toppings don't fit the circles | Pancake diameter setting; camera tilted |
 
@@ -440,19 +498,20 @@ Syrup/sauce:           Pancake diameter:
 Stage 1, automated tests:     pass / fail
 Stage 2, camera and display:  pass / fail
 Stage 3, Arduino and GRBL:    pass / fail    GRBL version:
-Stage 4, motors:              pass / fail    $3:     $100:     $101:
+Stage 4, motors:              pass / fail    $100:     $101:
+Stage 5, directions:          pass / fail    X motors move: ______  Y motor moves: ______
   (full motor results sheet: MOTOR_TESTING.md)
-Stage 5, pump:                pass / fail
+Stage 6, pump:                pass / fail
   direction right first time: yes / no      lowest working --flow:
-Stage 6, dry run:             pass / fail
-Stage 7, syrup on paper:      --flow ____  --speed ____  line width ____ mm
-Stage 8, calibration:         pass / fail
-Stage 9, first pancake:
+Stage 7, dry run:             pass / fail
+Stage 8, syrup on paper:      --flow ____  --speed ____  line width ____ mm
+Stage 9, calibration:         pass / fail
+Stage 10, first pancake:
   display took the photo by itself:  yes / no
   best detection threshold:
   toppings fit the circles:          yes / no
   tester understood without help:    yes / no
-Stage 10, learning:
+Stage 11, learning:
   design:        pancakes:        width error first -> last:      mm
 
 Photos attached:

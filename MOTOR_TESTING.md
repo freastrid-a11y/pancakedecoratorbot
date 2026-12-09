@@ -74,7 +74,7 @@ Then turn the power on and **set the current limit** on each driver before runni
 
 Now the motors move for the first time. Run the Y axis on its own first, because it has only one motor, then X, which has two.
 
-1. Jog the nozzle to the middle of its travel. For example, 10 mm in +x:
+1. Jog the nozzle to the middle of its travel. For example, 10 mm to one side:
 
    ```bash
    python3 pi/robot_grbl.py jog 10 0
@@ -104,7 +104,7 @@ Watch and listen during each move:
 
 - [ ] Y moves smoothly, without clicking or grinding.
 - [ ] **Both X motors turn together.** The gantry stays square, and the belts stay tight on both sides. If the X motors fight each other (a buzz and little or no movement), switch the power off right away and see [What you see, and what to try](#what-you-see-and-what-to-try).
-- [ ] The directions are right. Open the camera's live view if you have it: `X +` moves right in the picture and `Y +` moves down. If one is backwards, reverse it with `$3`: `1` reverses X, `2` reverses Y, `3` reverses both. For example `python3 pi/robot_grbl.py send '$3=2'`.
+- [ ] Each axis moves in a straight line, along one direction only. Which way that is in the camera picture doesn't matter here: `python3 pi/robot_grbl.py axes` measures it once after the motor tests (see [FULL_TEST.md, stage 5](FULL_TEST.md#5-directions-the-motors-and-the-camera-picture)).
 - [ ] Each move ends where it started.
 
 ---
@@ -152,15 +152,15 @@ The robot has no endstops, so it relies on never losing a step. This stage check
 
    - [ ] After every run the nozzle is still over the pen mark. A small drift that grows with each run means lost steps.
 
-2. **Measure the distance.** Mark the nozzle position, jog 100 mm in x, and measure how far it actually moved:
+2. **Measure the distance.** Mark the nozzle position, move the X motors 100 mm, and measure how far it actually moved. `--motors` moves the motors' own axes, whichever way they go in the camera picture:
 
    ```bash
-   python3 pi/robot_grbl.py jog 100 0
+   python3 pi/robot_grbl.py jog --motors 100 0
    ```
 
    - [ ] It moved 100 mm (±0.5 mm). If not, set `$100` = current value × 100 ÷ measured distance.
 
-   Jog back with `jog -100 0`, then do the same for Y with `jog 0 100` and `$101`.
+   Jog back with `jog --motors -100 0`, then do the same for the Y motor with `jog --motors 0 100` and `$101`.
 
 3. **Check the shape.** Draw a 60 mm square without syrup:
 
@@ -196,7 +196,7 @@ Speeds above `$110`/`$111` (in mm/min ÷ 60) are capped by GRBL, so `--speeds 80
 | A motor buzzes or shakes but doesn't turn | A coil wired wrongly, or the current too low | Power off; check the motor cable; raise the current a little |
 | The two X motors fight each other | One of them is wired backwards | Power off; swap the two wires of **one coil** on **one** X motor |
 | Only one X motor turns | The A slot isn't cloning X | Check the A-slot jumpers are set to X and the A driver is seated |
-| An axis goes the wrong way | Direction setting | Change `$3` (stage 4) |
+| The nozzle moves the wrong way in the camera picture | The motor directions aren't set up | `python3 pi/robot_grbl.py axes` ([FULL_TEST.md, stage 5](FULL_TEST.md#5-directions-the-motors-and-the-camera-picture)) |
 | Moves are the wrong length | Wrong steps per mm, or a different microstepping on that driver | Fix `$100`/`$101` (stage 6); check the jumpers |
 | Clicking, or the nozzle doesn't return to the mark | Lost steps: too fast, too much acceleration, too little current, or the gantry binding | Lower `$120`/`$121` (try `200`), then `$110`/`$111`; raise the current a little; check the gantry moves freely |
 | Motor or driver too hot to touch | Current too high | Lower the current limit; check the heat sinks are on |
@@ -220,7 +220,7 @@ Driver voltages (current limit):  X:      Y:      A:
 Stage 1, automated tests:       pass / fail
 Stage 2, Arduino on its own:    pass / fail   GRBL version:
 Stage 3, wiring checks:         pass / fail
-Stage 4, one axis at a time:    pass / fail   $3 needed:
+Stage 4, one axis at a time:    pass / fail
 Stage 5, full motor test:       pass / fail
   skipping seen at (speed/axis):
   returned to the pen mark:     yes / no (off by ___ mm)

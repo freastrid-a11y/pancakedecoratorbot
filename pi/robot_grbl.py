@@ -5,12 +5,17 @@ The Pi sends G-code over USB. GRBL moves the two X motors (one on the X slot, on
 cloning X) and the Y motor, and runs the peristaltic pump with the spindle PWM output (pin D11,
 the shield's Z+ endstop pin) through an L298N motor driver board. Wiring and GRBL settings: pi/ROBOT.md.
 
+Directions: every position is in mm in the camera picture, +x to the right and +y towards the
+bottom edge of the picture. Which way the motors actually move in the picture depends on how the
+camera and the motors are mounted, so it's measured once with `axes` and saved in pi/robot_axes.json.
+
 Position: there are no endstops, so wherever the nozzle is when a command starts is taken as the
 pancake centre (x=0, y=0). Jog the nozzle over the centre first; every drawing command returns
 there at the end, so the next command starts from the same place.
 
     python3 pi/robot_grbl.py check               # connect, show GRBL's settings, warn about wrong ones
-    python3 pi/robot_grbl.py jog 10 0            # move 10 mm in +x (to line up over the pancake centre)
+    python3 pi/robot_grbl.py axes                # once: which way each motor moves in the camera picture
+    python3 pi/robot_grbl.py jog 10 0            # move 10 mm right in the picture (to line up over the pancake)
     python3 pi/robot_grbl.py pump 3              # run the pump 3 s (fill the tube)
     python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
     python3 pi/robot_grbl.py square 60           # a 60 mm square without syrup, to check the motion
@@ -28,6 +33,56 @@ import time
 from dataclasses import dataclass
 
 PORT = "/dev/ttyACM0"
+AXES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "robot_axes.json")
+
+# Directions in the camera picture, as (x, y) with +y towards the bottom edge of the picture.
+PICTURE = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
+OPPOSITE = {"right": "left", "left": "right", "down": "up", "up": "down"}
+
+
+def picture_direction(text):
+    """'r', 'Right', 'towards the bottom'... -> 'right', 'left', 'up' or 'down' (None if unclear)."""
+    t = text.strip().lower()
+    for word, d in (("bottom", "down"), ("top", "up")):
+        if word in t:
+            return d
+    for d in PICTURE:
+        if t == d or t == d[0]:
+            return d
+    return None
+
+
+def axes_matrix(x="right", y="down"):
+    """Turns picture mm into motor mm. x and y say which way in the camera picture the nozzle moves
+    when the X motors and the Y motor move +. Returns M, with (X, Y) = M @ (x, y)."""
+    ex, ey = PICTURE[x], PICTURE[y]
+    if ex[0] * ey[0] + ex[1] * ey[1] != 0:
+        raise ValueError(f"the X motors move {x} and the Y motor moves {y} in the picture: one has to move "
+                         "left/right and the other up/down. Run `axes` again and watch closely.")
+    # The motor -> picture matrix has columns ex and ey. It only swaps and flips axes,
+    # so its inverse is its transpose: the rows are ex and ey.
+    return ((ex[0], ex[1]), (ey[0], ey[1]))
+
+
+def load_axes(path=None):
+    """(x, y) directions saved by `axes`, or None if it hasn't been run on this robot."""
+    import json
+    path = path or AXES_FILE
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        d = json.load(f)
+    axes_matrix(d["x"], d["y"])                  # check it's usable
+    return d["x"], d["y"]
+
+
+def save_axes(x, y, path=None):
+    import json
+    path = path or AXES_FILE
+    axes_matrix(x, y)
+    with open(path, "w") as f:
+        json.dump({"x": x, "y": y, "meaning": "which way the nozzle moves in the camera picture "
+                   "when the X motors / the Y motor move +; set by `robot_grbl.py axes`"}, f, indent=2)
 
 
 class GrblError(RuntimeError):
@@ -99,9 +154,13 @@ class Grbl:
                 return r[1:].split("|")[0].split(":")[0]
         raise GrblError("no status from GRBL")
 
-    def wait_idle(self, timeout=600.0):
-        """Wait until every queued move has finished."""
-        self.send("G4 P0")                       # a dwell only completes once the planner is empty
+    def wait_idle(self, timeout=600.0, dwell=True):
+        """Wait until every queued move has finished.
+
+        dwell=False after a jog: while jogging, GRBL refuses G-code (error:9), so only poll its state.
+        GRBL is already in its Jog state when it answers ok to a $J line, so it can't look Idle too early."""
+        if dwell:
+            self.send("G4 P0")                   # a dwell only completes once the planner is empty
         end = time.time() + timeout
         while time.time() < end:
             s = self.status()
@@ -143,7 +202,8 @@ class RobotConfig:
     travel: float = 50.0      # mm/s moving between strokes, pump off
     s_max: int = 1000         # GRBL's $30
     prime_s: float = 0.15     # run the pump this long before moving at each stroke start
-    flip_y: bool = False      # if the robot's +y is the camera image's up
+    axes: tuple = ("right", "down")   # which way the X motors / the Y motor move in the picture (load_axes())
+    flip_y: bool = False      # old option: the Y motor moves up in the picture (same as axes y="up")
     dot_s: float = 0.6        # pump time per calibration dot
 
 
@@ -151,13 +211,23 @@ class Robot:
     def __init__(self, grbl, config=None):
         self.g = grbl
         self.c = config or RobotConfig()
+        x, y = self.c.axes or RobotConfig.axes       # None: load_axes() found nothing saved
+        self.m = axes_matrix(x, OPPOSITE[y] if self.c.flip_y else y)
         # mm, absolute, and "the nozzle is at the pancake centre now"
         for line in ("G21", "G90", "M5", "G92 X0 Y0"):
             self.g.send(line)
 
-    def _xy(self, p):
+    def _motor(self, p, raw=False):
+        """Picture mm (x right, y down) -> motor mm. raw=True: p is already motor mm."""
         x, y = float(p[0]), float(p[1])
-        return f"X{x:.3f} Y{(-y if self.c.flip_y else y):.3f}"
+        if not raw:
+            (a, b), (c, d) = self.m
+            x, y = a * x + b * y, c * x + d * y
+        return x + 0.0, y + 0.0                  # + 0.0 turns -0.0 into 0.0
+
+    def _xy(self, p, raw=False):
+        x, y = self._motor(p, raw)
+        return f"X{x:.3f} Y{y:.3f}"
 
     def _s(self, flow):
         return int(round(min(max(flow, 0.0), 1.0) * self.c.s_max))
@@ -207,6 +277,7 @@ class Robot:
     def motor_test(self, distance=20.0, speeds=(5.0, 20.0, 50.0), axes="xy", say=print, wait=None):
         """Check the stepper motors without syrup: each axis goes +distance, back, -distance, back,
         at each speed (mm/s), then both axes together along a diagonal. Ends at the centre.
+        Axes here are the motors' own (X = the two X motors, Y = the Y motor), not the picture's.
         say(text) describes each move before it runs; wait(text), if given, is called before each
         step (e.g. input) so you can watch one move at a time."""
         self.g.send("M5")                        # pump off for the whole test
@@ -229,14 +300,34 @@ class Robot:
             else:
                 say(f"[{i}/{len(moves)}] {text}")
             for p in pts:
-                self.g.send(f"G1 {self._xy(p)} F{v * 60:.0f} S0")
+                self.g.send(f"G1 {self._xy(p, raw=True)} F{v * 60:.0f} S0")
             self.g.wait_idle()                   # finish this move before describing the next
         say("Done: the nozzle should be exactly where it started.")
         return len(moves)
 
-    def jog(self, dx, dy):
-        self.g.send(f"$J=G91 X{dx:.3f} Y{(-dy if self.c.flip_y else dy):.3f} F{self.c.travel * 60:.0f}")
-        self.g.wait_idle()
+    def jog(self, dx, dy, raw=False):
+        """Move by dx, dy mm: right/down in the picture, or along the X/Y motors with raw=True."""
+        x, y = self._motor((dx, dy), raw)
+        self.g.send(f"$J=G91 X{x:.3f} Y{y:.3f} F{self.c.travel * 60:.0f}")
+        self.g.wait_idle(dwell=False)            # G4 would be refused (error:9) while the jog runs
+
+    def find_axes(self, ask, distance=20.0, say=print):
+        """Move each motor axis + and back, and ask(question) which way it went in the camera
+        picture. Returns (x, y) for save_axes(). Raises ValueError if the answers can't both be right."""
+        found = []
+        for axis, d in (("X motors move", (distance, 0.0)), ("Y motor moves", (0.0, distance))):
+            ask(f"Next: the {axis} the nozzle {distance:g} mm. Press Enter to move ")
+            self.jog(*d, raw=True)
+            while True:
+                answer = picture_direction(ask("Which way did the nozzle move in the camera picture? "
+                                               "right, left, up (towards the top edge) or down (towards the bottom edge): "))
+                if answer:
+                    break
+                say("Please type right, left, up or down (or r, l, u, d).")
+            self.jog(-d[0], -d[1], raw=True)       # back to where it started
+            found.append(answer)
+        axes_matrix(*found)
+        return tuple(found)
 
 
 def square(size):
@@ -250,15 +341,20 @@ def main():
     p.add_argument("--port", default=PORT)
     p.add_argument("--speed", type=float, default=RobotConfig.speed, help="drawing speed, mm/s")
     p.add_argument("--flow", type=float, default=RobotConfig.flow, help="pump setting 0..1")
-    p.add_argument("--flip-y", action="store_true", help="the robot's +y is the camera image's up")
+    p.add_argument("--flip-y", action="store_true", help="old option: flip the picture's y (better: run `axes`)")
     p.add_argument("-v", "--verbose", action="store_true", help="print every G-code line")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check", help="connect and check GRBL's settings")
+    s = sub.add_parser("axes", help="once: find which way each motor moves in the camera picture, and save it")
+    s.add_argument("--distance", type=float, default=20.0, help="mm to move each motor (default 20)")
+    s.add_argument("--x", choices=list(PICTURE), help="skip the questions: which way the X motors move in the picture")
+    s.add_argument("--y", choices=list(PICTURE), help="... and the Y motor")
     s = sub.add_parser("send", help="send G-code or a $ setting, e.g. '$100=160'")
     s.add_argument("line", nargs="+")
-    s = sub.add_parser("jog", help="move by DX DY mm")
+    s = sub.add_parser("jog", help="move by DX DY mm: +DX right, +DY down in the camera picture")
     s.add_argument("dx", type=float)
     s.add_argument("dy", type=float)
+    s.add_argument("--motors", action="store_true", help="DX along the X motors, DY along the Y motor, ignoring `axes`")
     s = sub.add_parser("pump", help="run the pump for SECONDS")
     s.add_argument("seconds", type=float)
     s = sub.add_parser("motors", help="test the stepper motors: each axis back and forth at rising speeds, pump off")
@@ -293,9 +389,31 @@ def main():
         for line in g.send(" ".join(a.line)):
             print(line)
         return
-    robot = Robot(g, RobotConfig(speed=a.speed, flow=a.flow, flip_y=a.flip_y))
+    if a.cmd == "axes":
+        robot = Robot(g)
+        if a.x or a.y:
+            if not (a.x and a.y):
+                sys.exit("give both --x and --y, or neither to be asked")
+            x, y = a.x, a.y
+        else:
+            print("Open the camera's live view and watch the nozzle. Directions are as you see them on the screen.")
+            try:
+                x, y = robot.find_axes(input, a.distance)
+            except ValueError as e:
+                sys.exit(str(e))
+        axes_matrix(x, y)
+        save_axes(x, y)
+        print(f"Saved in {AXES_FILE}: the X motors move {x} and the Y motor moves {y} in the picture.")
+        print("From now on `jog 20 0` moves the nozzle right in the picture and `jog 0 20` moves it down.")
+        print("If you move the camera, change $3 or rewire a motor, run `axes` again, then redo the camera calibration.")
+        return
+    axes = load_axes()
+    if axes is None:
+        print("Note: the motor directions aren't set up yet, so the drawings may come out turned or mirrored "
+              "in the picture. Run `python3 pi/robot_grbl.py axes` once.")
+    robot = Robot(g, RobotConfig(speed=a.speed, flow=a.flow, flip_y=a.flip_y, axes=axes or RobotConfig.axes))
     if a.cmd == "jog":
-        robot.jog(a.dx, a.dy)
+        robot.jog(a.dx, a.dy, raw=a.motors)
     elif a.cmd == "pump":
         robot.pump(a.seconds, a.flow)
     elif a.cmd == "motors":
