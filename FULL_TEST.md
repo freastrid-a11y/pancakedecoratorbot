@@ -278,15 +278,17 @@ Test with **water** first: it's easy to clean up, and it shows the direction and
 
    - [ ] Each one is clearly slower than the last. If the pump runs at the same speed every time, the ENA jumper is probably still on, or `$32`/`$30` aren't set. If it doesn't turn at all at 0.25, note the lowest setting that works.
 
-5. Empty the water: take the inlet out of the cup and run `python3 pi/robot_grbl.py --flow 1 pump 5` to push air through. Dry the nozzle.
+5. Empty the water: take the inlet out of the cup and run `python3 pi/robot_grbl.py --flow 1 pump`, press Enter once the water has stopped coming out. Dry the nozzle.
 
-6. **Fill with syrup.** Put the inlet in the syrup and run the pump until syrup comes out of the nozzle, catching it on a paper towel:
+6. **Fill with syrup.** Put the inlet in the syrup and start the pump. With no number, it runs until you press Enter, so you can watch the syrup climb the tube:
 
    ```bash
-   python3 pi/robot_grbl.py --flow 1 pump 5
+   python3 pi/robot_grbl.py --flow 1 pump
    ```
 
-   Repeat until the tube is full with no air bubbles. Wipe the nozzle.
+   Press **Enter** as soon as syrup comes out of the nozzle, catching it on a paper towel. Filling a long tube can take a minute or more, especially with thick, cold syrup. Run it again if there are still air bubbles. Wipe the nozzle.
+
+   A fixed time works too, e.g. `pump 60` for a minute, once you know how long your tube takes.
 
 ---
 
@@ -300,7 +302,21 @@ This checks a whole drawing's moves with the camera watching, before any syrup i
    python3 pi/robot_grbl.py jog 5 0
    ```
 
-   **From here on, wherever the nozzle is when a command starts is the pancake centre.** Every drawing command returns there at the end. Don't move the gantry by hand between runs; if you do, centre it again.
+   Once it's right over the centre, save that position:
+
+   ```bash
+   python3 pi/robot_grbl.py center set
+   ```
+
+   From then on, whenever you've jogged away (to fill the pump, to clean the nozzle, or to test a move), this brings the nozzle back to the saved centre:
+
+   ```bash
+   python3 pi/robot_grbl.py center
+   ```
+
+   It remembers every `jog` since `center set`. It can't follow the gantry being pushed by hand, a drawing stopped halfway (Ctrl-C or an error), or a move typed with `send`. After any of those it says it doesn't know where the nozzle is: jog it back over the centre by eye and run `center set` again.
+
+   **Drawings are centred on wherever the nozzle is when they start**, and every drawing returns there at the end. If you start one away from the saved centre, it warns you first: run `center`, then draw again.
 
 2. Draw a 60 mm square with the pump off:
 
@@ -324,7 +340,7 @@ This checks a whole drawing's moves with the camera watching, before any syrup i
 
 Now find the pump setting and speed that give a good line, about **5 mm wide**. Use paper, not pancakes: it's cheap and you can measure the line with a ruler.
 
-1. Put a sheet of white paper on the plate, taped down. Check the nozzle is still centred.
+1. Put a sheet of white paper on the plate, taped down. Bring the nozzle back to the centre with `python3 pi/robot_grbl.py center`.
 2. Draw the heart with the default settings (pump 75%, 20 mm/s):
 
    ```bash
@@ -391,7 +407,7 @@ The whole thing, start to finish. Ideally ask someone who hasn't seen the robot 
 - [ ] Under the pancake photo, *Take the photo when the robot says the syrup is done* is ticked
 - [ ] **Pancake diameter** set to the real pancake's size
 - [ ] Toppings chosen under *Toppings*, and a layout under *Layout* (start with *Hug the syrup*)
-- [ ] Nozzle centred, tube full of syrup
+- [ ] Nozzle at the centre (`python3 pi/robot_grbl.py center`), tube full of syrup
 
 **Run it:**
 
@@ -431,7 +447,7 @@ The whole thing, start to finish. Ideally ask someone who hasn't seen the robot 
 
 Each `pancake` run learns from the last one for that design. Most of the improvement comes in the first 3 pancakes.
 
-1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself, so it should be), and run the same command as stage 10:
+1. For each pancake: put it down, check the nozzle is still centred (it returns there by itself; `center` brings it back if you jogged it), and run the same command as stage 10:
 
    ```bash
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 pancake heart
@@ -460,7 +476,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 
 ## 12. Cleaning up
 
-1. Take the pump's inlet out of the syrup. Run it into a cup until it's empty: `python3 pi/robot_grbl.py --flow 1 pump 5`.
+1. Take the pump's inlet out of the syrup. Run it into a cup until it's empty: `python3 pi/robot_grbl.py --flow 1 pump`, then Enter.
 2. Put the inlet in **warm water** and pump it through until the water runs clear, then pump air to empty it.
 3. Switch off the 12–24 V and pump power, then the Pi (`sudo shutdown now`).
 4. Wipe the nozzle, the plate and the gantry. Check no syrup reached the electronics.

@@ -16,6 +16,8 @@ there at the end, so the next command starts from the same place.
     python3 pi/robot_grbl.py check               # connect, show GRBL's settings, warn about wrong ones
     python3 pi/robot_grbl.py axes                # once: which way each motor moves in the camera picture
     python3 pi/robot_grbl.py jog 10 0            # move 10 mm right in the picture (to line up over the pancake)
+    python3 pi/robot_grbl.py center set          # remember: the nozzle is over the centre now
+    python3 pi/robot_grbl.py center              # go back to the remembered centre
     python3 pi/robot_grbl.py pump 3              # run the pump 3 s (fill the tube)
     python3 pi/robot_grbl.py pump                # run the pump until you press Enter; `pump off` stops it
     python3 pi/robot_grbl.py motors              # move each axis back and forth at rising speeds, pump off
@@ -77,6 +79,57 @@ def load_axes(path=None):
     return d["x"], d["y"]
 
 
+POSITION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "robot_position.json")
+
+
+class Position:
+    """Where the nozzle is, in motor mm from the centre saved with `center set`, kept in a file
+    between commands. GRBL can't remember it: opening the USB port restarts the Uno, and there are
+    no endstops. Jogs add to it; drawings and tests end where they started, so they leave it as it
+    is, but while one runs it's marked unknown, so an interrupted one (Ctrl-C, an error) is noticed."""
+
+    def __init__(self, path=None):
+        self.path = path or POSITION_FILE
+        self.saved, self.known, self.x, self.y = False, False, 0.0, 0.0
+        if os.path.exists(self.path):
+            import json
+            with open(self.path) as f:
+                d = json.load(f)
+            self.saved, self.known = True, bool(d.get("known"))
+            self.x, self.y = float(d.get("x", 0.0)), float(d.get("y", 0.0))
+
+    def _write(self):
+        import json
+        with open(self.path, "w") as f:
+            json.dump({"x": round(self.x, 4), "y": round(self.y, 4), "known": self.known,
+                       "meaning": "nozzle position in motor mm from the centre saved with `robot_grbl.py center set`"},
+                      f, indent=2)
+
+    def set_centre(self):
+        self.saved, self.known, self.x, self.y = True, True, 0.0, 0.0
+        self._write()
+
+    def moved(self, dx, dy):
+        """A jog of dx, dy motor mm was sent."""
+        if self.saved:
+            self.x, self.y = self.x + dx, self.y + dy
+            self._write()
+
+    def busy(self):
+        """A move that ends where it started begins; until done(), the position is unknown."""
+        if self.saved:
+            self.known = False
+            self._write()
+
+    def done(self):
+        if self.saved:
+            self.known = True
+            self._write()
+
+    def distance(self):
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+
 def save_axes(x, y, path=None):
     import json
     path = path or AXES_FILE
@@ -126,12 +179,13 @@ class Grbl:
             raise GrblError("no answer from GRBL: is the Uno plugged in, and is GRBL uploaded to it?")
         return version
 
-    def send(self, line):
-        """Send one line; return the lines GRBL printed before its ok."""
+    def send(self, line, timeout=None):
+        """Send one line; return the lines GRBL printed before its ok.
+        timeout: seconds to wait for the ok (default self.timeout). A G4 dwell only answers when it ends."""
         if self.log:
             self.log(line)
         self.ser.write((line + "\n").encode())
-        out, end = [], time.time() + self.timeout
+        out, end = [], time.time() + (self.timeout if timeout is None else timeout)
         while time.time() < end:
             r = self._readline()
             if not r or r.startswith("<"):
@@ -212,6 +266,7 @@ class Robot:
     def __init__(self, grbl, config=None):
         self.g = grbl
         self.c = config or RobotConfig()
+        self.on_jog = None                       # called with (dx, dy) in motor mm once a jog is sent
         x, y = self.c.axes or RobotConfig.axes       # None: load_axes() found nothing saved
         self.m = axes_matrix(x, OPPOSITE[y] if self.c.flip_y else y)
         # mm, absolute, and "the nozzle is at the pancake centre now"
@@ -286,7 +341,7 @@ class Robot:
             if seconds is None:
                 wait("Pump running. Press Enter to stop it ")
             else:
-                self.g.send(f"G4 P{seconds:.2f}")
+                self.g.send(f"G4 P{seconds:.2f}", timeout=seconds + self.g.timeout)   # ok comes when it ends
         finally:
             self.g.send("M5")
         self.g.wait_idle()
@@ -330,6 +385,8 @@ class Robot:
         """Move by dx, dy mm: right/down in the picture, or along the X/Y motors with raw=True."""
         x, y = self._motor((dx, dy), raw)
         self.g.send(f"$J=G91 X{x:.3f} Y{y:.3f} F{self.c.travel * 60:.0f}")
+        if self.on_jog:
+            self.on_jog(x, y)                    # GRBL finishes the jog even if this program stops now
         self.g.wait_idle(dwell=False)            # G4 would be refused (error:9) while the jog runs
 
     def find_axes(self, ask, distance=20.0, say=print):
@@ -376,6 +433,8 @@ def main():
     s.add_argument("dx", type=float)
     s.add_argument("dy", type=float)
     s.add_argument("--motors", action="store_true", help="DX along the X motors, DY along the Y motor, ignoring `axes`")
+    s = sub.add_parser("center", help="'center set' remembers the nozzle's position as the centre; 'center' goes back to it")
+    s.add_argument("action", nargs="?", choices=["go", "set"], default="go")
     s = sub.add_parser("pump", help="run the pump for SECONDS; with no SECONDS until you press Enter; 'pump off' stops it")
     s.add_argument("seconds", nargs="?", help="seconds, or 'off'")
     s = sub.add_parser("motors", help="test the stepper motors: each axis back and forth at rising speeds, pump off")
@@ -406,12 +465,18 @@ def main():
         print("\n".join("! " + w for w in warnings) if warnings else "Settings look right.")
         print("State:", g.status())
         return
+    pos = Position()
     if a.cmd == "send":
-        for line in g.send(" ".join(a.line)):
-            print(line)
+        line = " ".join(a.line)
+        moves = bool(re.match(r"\s*(\$J|G0|G1|G2|G3|G28|G30)", line.upper())) and bool(re.search(r"[XY]", line.upper()))
+        if moves:
+            pos.busy()                           # a move we can't follow: the saved position is lost
+        for out in g.send(line):
+            print(out)
         return
     if a.cmd == "axes":
         robot = Robot(g)
+        robot.on_jog = pos.moved
         if a.x or a.y:
             if not (a.x and a.y):
                 sys.exit("give both --x and --y, or neither to be asked")
@@ -433,7 +498,31 @@ def main():
         print("Note: the motor directions aren't set up yet, so the drawings may come out turned or mirrored "
               "in the picture. Run `python3 pi/robot_grbl.py axes` once.")
     robot = Robot(g, RobotConfig(speed=a.speed, flow=a.flow, flip_y=a.flip_y, axes=axes or RobotConfig.axes))
-    if a.cmd == "jog":
+    robot.on_jog = pos.moved
+    if a.cmd in ("square", "draw", "dots", "pancake"):
+        if pos.saved and not pos.known:
+            print("Note: an earlier move was interrupted, so the saved centre may be off. "
+                  "Check where the nozzle is; `center set` once it's over the centre again.")
+        elif pos.saved and pos.distance() > 0.5:
+            print(f"Note: the nozzle is {pos.distance():.1f} mm from the saved centre, and this draws around "
+                  "where it is now. Run `python3 pi/robot_grbl.py center` first to draw at the centre.")
+    if a.cmd in ("motors", "square", "draw", "dots", "pancake"):
+        pos.busy()                               # these end where they started; until then, unknown
+    if a.cmd == "center":
+        if a.action == "set":
+            pos.set_centre()
+            print(f"Centre saved. `python3 pi/robot_grbl.py center` comes back here. ({pos.path})")
+        elif not pos.saved:
+            sys.exit("No centre saved yet. Jog the nozzle over the centre, then run `python3 pi/robot_grbl.py center set`.")
+        elif not pos.known:
+            sys.exit("A move was interrupted (Ctrl-C, an error or a G-code move sent by hand), so I don't know where "
+                     "the nozzle is. Jog it over the centre by eye, then run `python3 pi/robot_grbl.py center set`.")
+        elif pos.distance() < 0.01:
+            print("Already at the centre.")
+        else:
+            print(f"Moving {pos.distance():.1f} mm back to the centre.")
+            robot.jog(-pos.x, -pos.y, raw=True)
+    elif a.cmd == "jog":
         robot.jog(a.dx, a.dy, raw=a.motors)
     elif a.cmd == "pump":
         if a.seconds == "off":
@@ -468,6 +557,8 @@ def main():
         report = loop.pancake(a.design, lambda pts, cmd: robot.draw(pts, cmd, control=a.control),
                               learn=not a.no_learn)
         print(report["stats"])
+    if a.cmd in ("motors", "square", "draw", "dots", "pancake"):
+        pos.done()                               # finished normally, back where it started
     print("Done.")
 
 

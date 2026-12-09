@@ -5,6 +5,7 @@
 import pathlib
 import re
 import sys
+import time
 
 import numpy as np
 
@@ -183,6 +184,28 @@ fake.lines.append("x")
 robot.pump_off()
 check(fake.power == 0 and fake.lines[-2] == "M5", "pump off")
 
+
+class SlowDwell(FakeGrbl):
+    """Like real GRBL: a G4 dwell only answers ok once it has finished."""
+    def handle(self, line):
+        out = super().handle(line)
+        if line.startswith("G4"):
+            self.ok_at = time.time() + float(line[4:])
+        return out
+
+    def readline(self):
+        if self.out and self.out[0] == b"ok\r\n" and time.time() < getattr(self, "ok_at", 0):
+            return b""
+        return super().readline()
+
+
+fake = SlowDwell()
+robot = Robot(Grbl(ser=fake, timeout=0.3))
+t0 = time.time()
+robot.pump(0.8)
+check(time.time() - t0 >= 0.8 and fake.power == 0,
+      "pump: a run longer than the usual reply timeout waits for GRBL instead of failing")
+
 # --- motor test
 fake = FakeGrbl()
 robot = Robot(Grbl(ser=fake, timeout=1))
@@ -251,6 +274,69 @@ save_axes("down", "left", path)
 check(load_axes(path) == ("down", "left"), "axes: saved and loaded again")
 check(axes_matrix() == ((1, 0), (0, 1)) and axes_matrix("right", "up") == ((1, 0), (0, -1)),
       "axes: the default changes nothing, and y=up is the old --flip-y")
+
+
+# --- `center`: the commands one after another, as typed on the Pi. Every command reconnects,
+# which restarts GRBL at 0,0, but the nozzle physically stays where it was.
+import contextlib, io                                                         # noqa: E401,E402
+import robot_grbl as rg                                                       # noqa: E402
+
+tmp = tempfile.mkdtemp()
+rg.POSITION_FILE = os.path.join(tmp, "robot_position.json")
+rg.AXES_FILE = os.path.join(tmp, "robot_axes.json")
+save_axes("down", "left", rg.AXES_FILE)
+nozzle = np.array([3.0, -7.0])          # where the nozzle physically is, in motor mm
+start = nozzle.copy()
+real_grbl = rg.Grbl
+
+
+def run(*args, reject=None):
+    """Run `robot_grbl.py ARGS`; returns (printed text, exit message or None)."""
+    global nozzle
+    fake = FakeGrbl(reject=reject)
+    fake.pos = nozzle.copy()
+    rg.Grbl = lambda port, log=None: real_grbl(ser=fake, timeout=1)
+    sys.argv = ["robot_grbl.py", *args]
+    out, exit_msg = io.StringIO(), None
+    with contextlib.redirect_stdout(out):
+        try:
+            rg.main()
+        except SystemExit as e:
+            exit_msg = str(e)
+        except GrblError:
+            exit_msg = "GrblError"
+    nozzle = fake.pos.copy()
+    return out.getvalue(), exit_msg
+
+
+_, msg = run("center")
+check(msg and "center set" in msg, "center: with no centre saved, says to run `center set`")
+run("center", "set")
+run("jog", "20", "0")
+run("jog", "0", "-15")
+run("jog", "--motors", "5", "5")
+check(not np.allclose(nozzle, start), "center: the nozzle was jogged away")
+text, _ = run("draw", "heart")
+check("from the saved centre" in text, "center: drawing away from the centre warns first")
+out, _ = run("center")
+check(np.allclose(nozzle, start) and "back to the centre" in out, "center: comes back to the saved centre after several jogs")
+out, _ = run("center")
+check("Already at the centre" in out, "center: does nothing when already there")
+text, _ = run("draw", "heart")
+check("Note" not in text and np.allclose(nozzle, start), "center: a drawing from the centre ends there, with no warning")
+_, msg = run("draw", "heart", reject="G1")
+check(msg == "GrblError", "center: a drawing stopped by an error...")
+_, msg = run("center")
+check(msg and "interrupted" in msg, "center: ...means the position is unknown, and center says so")
+run("center", "set")
+run("send", "$J=G91 X5 F600")
+_, msg = run("center")
+check(msg and "interrupted" in msg, "center: a move sent by hand with `send` also makes the position unknown")
+run("center", "set")
+run("send", "$32=1")
+out, msg = run("center")
+check(msg is None, "center: a setting sent with `send` doesn't")
+rg.Grbl = real_grbl
 
 # --- errors
 fake = FakeGrbl(reject="G1")
