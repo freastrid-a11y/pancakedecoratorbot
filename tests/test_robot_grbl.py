@@ -93,6 +93,21 @@ bad = check_settings({1: 25, 30: 1000, 32: 0, 100: 250, 101: 160})
 check(len(bad) == 3 and any("$32" in w for w in bad), "warns about laser mode, $1 and default steps/mm")
 check(g.status() == "Idle", "reads the status")
 
+
+class LateOk(FakeGrbl):
+    """Like real GRBL: \\r and \\n each end a line, so the wake-up \\r\\n\\r\\n gets four oks, and the
+    later ones are still on their way when the input buffer is cleared."""
+    def write(self, data):
+        super().write(data.replace(b"\r", b"\n"))
+
+    def reset_input_buffer(self):
+        pass
+
+
+g = Grbl(ser=LateOk(), timeout=1)
+check(g.settings() == {k: float(v) for k, v in GOOD.items()},
+      "late oks from the wake-up aren't taken as answers to later commands")
+
 # --- drawing with learned pump commands
 fake = FakeGrbl()
 robot = Robot(Grbl(ser=fake, timeout=1), RobotConfig(speed=20))

@@ -65,10 +65,24 @@ class Grbl:
                 version = line
             elif line == "ok" and version:
                 break
-        self.ser.reset_input_buffer()
         if not version:
             raise GrblError("no answer from GRBL: is the Uno plugged in, and is GRBL uploaded to it?")
+        self._drain()
         return version
+
+    def _drain(self, quiet=0.3):
+        """Read and drop everything until GRBL has said nothing for `quiet` seconds.
+
+        GRBL answers each of the wake-up line endings with its own ok (up to four), and some can
+        still be on their way after the first one. Any left over would be taken as the answer to
+        the next command, so every answer after it would belong to the wrong line."""
+        last = time.time()
+        while time.time() - last < quiet:
+            if self._readline():
+                last = time.time()
+            elif not hasattr(self.ser, "in_waiting"):
+                time.sleep(0.01)            # a test fake returns at once; don't spin
+        self.ser.reset_input_buffer()
 
     def send(self, line):
         """Send one line; return the lines GRBL printed before its ok."""
