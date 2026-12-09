@@ -369,6 +369,16 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
 Syrup is thicker when cold. Test at the temperature you'll use it at, and expect the setting to drift a little during the day.
 
+### If nothing comes out at first
+
+The syrup has to fill the whole tube before anything reaches the nozzle, and a short drop or the first part of a line isn't enough to do that. Fill the tube first (stage 6, step 6). Or add `--prime` to `draw`, `dots` or `pancake`: before anything moves, it asks you to hold a cup under the nozzle, runs the pump at full power until you press Enter (when syrup comes out), then asks you to take the cup away and draws.
+
+```bash
+python3 pi/robot_grbl.py --flow 1 draw heart --drops 8 --prime
+```
+
+If the syrup slips back down the tube between runs, use `--prime` every time, and check the tube sits fully in the pump's rollers.
+
 ### If the syrup splashes, or the line is too thick
 
 A nozzle that's high above the pancake splashes, and a pump that needs a high `--flow` to turn at all gives thick lines. Lowering the nozzle helps most. Without that, two ways of drawing put down less syrup. Both work at full pump power, so the pump always starts:
@@ -530,6 +540,7 @@ To draw without changing what's been learned (e.g. for a demo), add `--no-learn`
 | `ALARM` | Fix the cause, then `python3 pi/robot_grbl.py send '$X'` |
 | Pump doesn't turn | `git pull` for the laser-mode fix (stage 6); common ground wire from the L298N to the shield; ENA jumper removed; ENA on Z+ (not the GND beside it); `$32=1`, `$30=1000` |
 | Pump always full speed | ENA jumper still on |
+| Nothing comes out for the first drops or the start of a line | The tube isn't full yet: `pump` until syrup comes out, or add `--prime` (stage 8) |
 | Pump runs backwards | Swap OUT1 and OUT2 (power off) |
 | Blobs all along the line | `$32` isn't 1 (laser mode) |
 | Drawing is off-centre on the pancake | Re-centre the nozzle with `jog`; don't move the gantry by hand between runs |

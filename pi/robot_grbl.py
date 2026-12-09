@@ -356,6 +356,14 @@ class Robot:
             self.g.send("M5")
         self.g.wait_idle()
 
+    def prime(self, wait=input, say=print):
+        """Fill the tube before drawing: the pump runs at full power until you press Enter (when syrup
+        comes out of the nozzle), then waits for you to take the cup away. Nothing moves."""
+        say("Filling the tube. The pump will run at full power until syrup comes out of the nozzle.")
+        wait("Hold a cup or a paper towel under the nozzle, then press Enter to start the pump ")
+        self.pump(None, 1.0, wait=lambda q: wait("Pump running. Press Enter as soon as syrup comes out of the nozzle "))
+        wait("Take the cup away and wipe the nozzle, then press Enter to start drawing ")
+
     def pump_off(self):
         self.g.send("M5")
         self.g.wait_idle()
@@ -491,6 +499,8 @@ def main():
     s.add_argument("--syrup", action="store_true", help="with the pump on")
     s = sub.add_parser("draw", help="draw a design with the nominal settings, no camera")
     s.add_argument("design")
+    s.add_argument("--prime", action="store_true",
+                   help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s.add_argument("--drops", type=float, metavar="MM",
                    help="no line: stop every MM mm along the design and pump one drop (no moving stream, so no splashing)")
     s.add_argument("--drop-time", type=float, default=0.5, metavar="S", help="seconds of pumping per drop (default 0.5)")
@@ -503,10 +513,14 @@ def main():
     s.add_argument("--size", type=float, default=80.0, metavar="MM",
                    help="side of the dots' square (default 80). The pancake needs to be about 1.6x this across: "
                         "50 for a 10 cm pancake")
+    s.add_argument("--prime", action="store_true",
+                   help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s = sub.add_parser("pancake", help="draw, photograph and learn (ILC); needs the camera server and calibration")
     s.add_argument("design")
     s.add_argument("--control", choices=["flow", "speed"], default="flow")
     s.add_argument("--no-learn", action="store_true")
+    s.add_argument("--prime", action="store_true",
+                   help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s.add_argument("--server", default="http://localhost:8000")
     a = p.parse_args()
 
@@ -561,6 +575,8 @@ def main():
         elif pos.saved and pos.distance() > 0.5:
             print(f"Note: the nozzle is {pos.distance():.1f} mm from the saved centre, and this draws around "
                   "where it is now. Run `python3 pi/robot_grbl.py center` first to draw at the centre.")
+    if getattr(a, "prime", False):
+        robot.prime(wait=input)                  # before anything moves, so the position stays known
     if a.cmd in ("motors", "square", "draw", "dots", "pancake"):
         pos.busy()                               # these end where they started; until then, unknown
     if a.cmd == "center":
