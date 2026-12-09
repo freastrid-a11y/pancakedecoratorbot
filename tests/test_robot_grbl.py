@@ -31,10 +31,13 @@ class FakeGrbl:
         self.m3 = False
         self.drawn = []               # (from, to, S, F) for every G1
         self.buf = b""
+        self.jogging = 0              # status reports left before a jog finishes
 
     def write(self, data):
         if data == b"?":
-            self.out.append(f"<Idle|MPos:{self.pos[0]:.3f},{self.pos[1]:.3f},0.000|FS:0,0>\r\n".encode())
+            state = "Jog" if self.jogging else "Idle"
+            self.jogging = max(0, self.jogging - 1)
+            self.out.append(f"<{state}|MPos:{self.pos[0]:.3f},{self.pos[1]:.3f},0.000|FS:0,0>\r\n".encode())
             return
         self.buf += data
         while b"\n" in self.buf:
@@ -49,6 +52,8 @@ class FakeGrbl:
     def handle(self, line):
         if self.reject and self.reject in line:
             return ["error:20"]
+        if self.jogging and not line.startswith("$"):
+            return ["error:9"]        # like GRBL: G-code is locked out while a jog runs
         if line == "$$":
             return [f"${k}={v:g}" for k, v in sorted(self.settings.items())] + ["ok"]
         w = dict(re.findall(r"([A-Z])([-\d.]+)", line.replace("$J=", "")))
@@ -69,6 +74,8 @@ class FakeGrbl:
             if line.startswith("G1"):
                 self.drawn.append((self.pos - self.offset, new - self.offset, self.s if self.m3 else 0, float(w["F"])))
             self.pos = new
+            if line.startswith("$J"):
+                self.jogging = 2
         return ["ok"]
 
     def readline(self):
@@ -135,6 +142,10 @@ check(len(stops) == len(CALIBRATION_DOTS) + 1 and fake.lines.count("M5") == len(
       "calibration: one pumped dot at each position")
 robot.jog(5, -3)
 check(np.allclose(fake.pos, [5, -3]), "jog moves relative to where the nozzle is")
+check(fake.lines[-1].startswith("$J=") and not fake.jogging,
+      "jog waits for the jog to finish without sending G-code during it (GRBL answers error:9)")
+robot.jog(-5, 3)
+check(np.allclose(fake.pos, [0, 0]), "a second jog right after the first works")
 robot.pump(2.0)
 check(fake.lines[-4:] == ["M3 S1000", "G4 P2.00", "M5", "G4 P0"], "pump runs for the given time, then stops")
 

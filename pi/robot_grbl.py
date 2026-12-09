@@ -99,9 +99,13 @@ class Grbl:
                 return r[1:].split("|")[0].split(":")[0]
         raise GrblError("no status from GRBL")
 
-    def wait_idle(self, timeout=600.0):
-        """Wait until every queued move has finished."""
-        self.send("G4 P0")                       # a dwell only completes once the planner is empty
+    def wait_idle(self, timeout=600.0, dwell=True):
+        """Wait until every queued move has finished.
+
+        dwell=False after a jog: while jogging, GRBL refuses G-code (error:9), so only poll its state.
+        GRBL is already in its Jog state when it answers ok to a $J line, so it can't look Idle too early."""
+        if dwell:
+            self.send("G4 P0")                   # a dwell only completes once the planner is empty
         end = time.time() + timeout
         while time.time() < end:
             s = self.status()
@@ -236,7 +240,7 @@ class Robot:
 
     def jog(self, dx, dy):
         self.g.send(f"$J=G91 X{dx:.3f} Y{(-dy if self.c.flip_y else dy):.3f} F{self.c.travel * 60:.0f}")
-        self.g.wait_idle()
+        self.g.wait_idle(dwell=False)            # G4 would be refused (error:9) while the jog runs
 
 
 def square(size):
