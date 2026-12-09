@@ -130,8 +130,8 @@ check(np.array_equal(s_sent, s_want), "the pump PWM at each segment is the learn
 check(all(d[3] == 1200 for d in segs), "drawing speed 20 mm/s -> F1200")
 check(not fake.m3 and np.allclose(fake.pos, 0), "pump off and back at the centre at the end")
 i_m3 = fake.lines.index(next(l for l in fake.lines if "M3" in l))
-check(fake.lines[i_m3 - 1].startswith("G0") and fake.lines[i_m3 + 1].startswith("G4"),
-      "travels with G0 (pump off), then starts the pump just before moving")
+check(fake.lines[i_m3 - 2].startswith("G0") and fake.lines[i_m3 - 1] == "G1 F1200" and fake.lines[i_m3 + 1].startswith("G4"),
+      "travels with G0 (pump off), switches to G1, then starts the pump just before moving")
 check(fake.dwells[0][1] == s_want[0], "the pump really runs while it primes (laser mode needs G1 mode)")
 check(fake.lines[:4] == ["G21", "G90", "M5", "G92 X0 Y0"], "the start position is the pancake centre")
 
@@ -165,6 +165,23 @@ robot.jog(-5, 3)
 check(np.allclose(fake.pos, [0, 0]), "a second jog right after the first works")
 robot.pump(2.0)
 check(fake.dwells[-2:] == [(2.0, 1000), (0.0, 0)], "pump runs for the given time at full power, then stops")
+n = len(fake.lines)
+robot.pump(2.0)
+check(fake.lines[n:n + 3] == ["G4 P0", "G1 F1200", "M3 S1000"],
+      "pump: the same G1 F1200 then M3 S1000 as ricky_pumptest.js, which ran the real pump")
+seen = []
+robot.pump(None, wait=lambda q: seen.append(fake.power))
+check(seen == [1000] and fake.power == 0 and fake.lines[-2:] == ["M5", "G4 P0"],
+      "pump with no time: runs at full power until Enter, then stops")
+try:
+    robot.pump(None, wait=lambda q: (_ for _ in ()).throw(KeyboardInterrupt()))
+except KeyboardInterrupt:
+    pass
+check(fake.power == 0 and "M5" in fake.lines[-2:], "pump: Ctrl-C still switches the pump off")
+robot.pump(None, wait=lambda q: None)
+fake.lines.append("x")
+robot.pump_off()
+check(fake.power == 0 and fake.lines[-2] == "M5", "pump off")
 
 # --- motor test
 fake = FakeGrbl()
