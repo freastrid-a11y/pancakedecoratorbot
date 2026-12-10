@@ -460,52 +460,6 @@ def pulse_commands(strokes, flow, on_mm, off_mm):
     return [np.where(np.mod(_arc_lengths(pts) + 1e-9, period) < on_mm, float(flow), 0.0) for pts in strokes]
 
 
-def pump_seconds_per_mm(strokes, config=None, accel=300.0, junction=0.01):
-    """How much syrup a design gets for each mm of line it needs: the seconds the pump runs per mm
-    of path, drawing at config.speed. It counts the prime at each stroke start and the time GRBL
-    spends slowing down for corners (the pump keeps running at full setting there, so corners get
-    extra syrup). accel is $120 (mm/s^2), junction is $11 (mm). See ROBOT.md."""
-    import math
-    import numpy as np
-    c = config or RobotConfig()
-    v, length, t = float(c.speed), 0.0, 0.0
-    for pts in strokes:
-        pts = np.asarray(pts, float)
-        if len(pts) < 2:
-            continue
-        seg = np.diff(pts, axis=0)
-        lens = np.hypot(seg[:, 0], seg[:, 1])
-        seg, lens = seg[lens > 1e-9], lens[lens > 1e-9]
-        length += float(lens.sum())
-        t += float(lens.sum()) / v + c.prime_s
-        u = seg / lens[:, None]
-        for i in range(len(u) - 1):
-            turn = math.acos(min(1.0, max(-1.0, float(u[i] @ u[i + 1]))))
-            if turn < 1e-3:
-                continue
-            h = math.sin((math.pi - turn) / 2)           # GRBL's junction speed formula
-            vj = v if h >= 1 else min(v, math.sqrt(accel * junction * h / (1 - h)))
-            t += (v - vj) ** 2 / (accel * v)             # time lost braking into the corner and back
-    return t / length if length else 0.0
-
-
-STAR_CAP = 0.2     # the star gets 1/5 of the pump setting; other designs are scaled from it
-
-
-def flow_cap(design, config=None, star_cap=STAR_CAP):
-    """The highest pump setting (0..1) for this design: star_cap times the --flow setting for the
-    star, and for other designs scaled by how much syrup they get per mm of line they need,
-    compared with the star (pump_seconds_per_mm). A design with more corners or strokes than the
-    star gets a lower cap, a smoother one a higher cap. Never above the --flow setting."""
-    from ilc import get_design
-    c = config or RobotConfig()
-    star = pump_seconds_per_mm(get_design("star").resampled(), c)
-    this = pump_seconds_per_mm(design.resampled(), c)
-    if this <= 0:
-        return c.flow
-    return min(c.flow, star_cap * c.flow * star / this)
-
-
 def sized_design(name, fit=None, scale=None, say=print):
     """A design by name or file, scaled with --fit (pancake diameter, mm) or --scale (factor)."""
     from ilc import get_design
@@ -529,29 +483,11 @@ def square(size):
     return np.array([[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]], float)
 
 
-def capped_flow(design, robot, a, say=print):
-    """--flow lowered to this design's cap (flow_cap), unless --no-cap. Also sets robot.c.flow."""
-    if a.no_cap:
-        return a.flow
-    cap = flow_cap(design, robot.c, a.star_cap)
-    say(f"Syrup cap for {design.name}: pump at {cap:.0%} (S{robot._s(cap)}) instead of {a.flow:.0%} "
-        f"({cap / a.flow:.2f}x; the star is {a.star_cap:g}x). --no-cap turns this off.")
-    if robot._s(cap) < 100:
-        say("! The pump may not turn at this low a setting. If no syrup comes out, raise --star-cap "
-            "or use --flow 1 with --pulse instead.")
-    robot.c.flow = cap
-    return cap
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", default=PORT)
     p.add_argument("--speed", type=float, default=RobotConfig.speed, help="drawing speed, mm/s")
     p.add_argument("--flow", type=float, default=RobotConfig.flow, help="pump setting 0..1")
-    p.add_argument("--star-cap", type=float, default=STAR_CAP, metavar="F",
-                   help=f"draw, pancake: the star pumps at F times --flow (default {STAR_CAP:g}); other designs "
-                        "get a cap scaled from it by how much syrup they need")
-    p.add_argument("--no-cap", action="store_true", help="draw, pancake: pump at the full --flow, no per-design cap")
     p.add_argument("--flip-y", action="store_true", help="old option: flip the picture's y (better: run `axes`)")
     p.add_argument("-v", "--verbose", action="store_true", help="print every G-code line")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -700,9 +636,7 @@ def main():
             robot.c.flow, robot.c.prime_s = 0.0, 0.0
         robot.draw([square(a.size)], [[a.speed] * 5], control="speed")
     elif a.cmd == "draw":
-        design = sized_design(a.design, a.fit, a.scale)
-        a.flow = capped_flow(design, robot, a)
-        pts = design.resampled()
+        pts = sized_design(a.design, a.fit, a.scale).resampled()
         if a.drops and a.pulse:
             sys.exit("draw: use --drops or --pulse, not both")
         if a.drops:
@@ -729,13 +663,10 @@ def main():
     elif a.cmd == "pancake":
         from ilc import ILCSettings
         from ilc.robot_loop import RobotLoop
-        design = sized_design(a.design, a.fit, a.scale)
-        a.flow = capped_flow(design, robot, a)
         nominal = a.flow if a.control == "flow" else a.speed
-        # the ILC may lower the pump but never raise it past the cap
-        lo, hi = (min(0.05, a.flow), a.flow) if a.control == "flow" else (0.4 * a.speed, 2.0 * a.speed)
+        lo, hi = (0.05, 1.0) if a.control == "flow" else (0.4 * a.speed, 2.0 * a.speed)
         loop = RobotLoop(ILCSettings(control=a.control, nominal=nominal, lo=lo, hi=hi), server=a.server)
-        report = loop.pancake(design,
+        report = loop.pancake(sized_design(a.design, a.fit, a.scale),
                               lambda pts, cmd: robot.draw(pts, cmd, control=a.control),
                               learn=not a.no_learn)
         print(report["stats"])
