@@ -105,7 +105,12 @@ def spiral(width=5.0):
 def smiley(width=5.0):
     face = _arc(0, 0, 92, 0, 2 * math.pi, 200)
     mouth = _arc(0, 14, 43, 0.12 * math.pi, 0.88 * math.pi, 80)
-    return Design("smiley", [Stroke(_demo_px(face), width), Stroke(_demo_px(mouth), width)])
+    # The eyes: where the display's smiley has its filled dots, (-34, -28) and (34, -28), 11 px across
+    # (about 7 mm). A line can't be "filled", so each eye is a tiny circle, about 2.4 mm across, that
+    # the syrup line (5 mm wide) fills in. With `draw --drops` each eye comes out as one drop.
+    eyes = [_arc(cx, -28, 3.6, -math.pi / 2, 1.5 * math.pi, 24) for cx in (-34, 34)]
+    return Design("smiley", [Stroke(_demo_px(face), width), Stroke(_demo_px(mouth), width)]
+                  + [Stroke(_demo_px(e), width) for e in eyes])
 
 
 def letter_a(width=5.0):

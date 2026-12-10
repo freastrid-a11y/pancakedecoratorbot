@@ -358,6 +358,15 @@ pumped = [(t, p) for t, p in f.dwells if p > 0]
 check(len(pumped) == 20 and all(t == 0.4 and p == 1000 for t, p in pumped),
       "draw --drops: the pump really runs (full power, 0.4 s) at each of the 20 drops")
 check(all(d[2] == 0 for d in f.drawn), "draw --drops: the pump is never on while the nozzle moves")
+
+# the smiley's eyes: tiny closed loops that come out as one drop each, at the display demo's eye spots
+smiley = get_design("smiley").resampled()
+eyes = smiley[2:]
+check(len(smiley) == 4 and all(np.linalg.norm(e.mean(0) - c) < 0.5 for e, c in zip(eyes, [(-11.3, -9.3), (11.3, -9.3)]))
+      and all(np.ptp(e, axis=0).max() < 3 for e in eyes), "smiley: face, mouth and two small eyes above the mouth")
+check([len(drop_points([e], 8)) for e in eyes] == [1, 1], "smiley --drops: one drop per eye")
+text, msg = run("--flow", "1", "draw", "smiley", "--drops", "8", "--drop-time", "0.4")
+check(msg is None and "31 drops" in text, "draw smiley --drops: face, mouth and both eyes (31 drops)")
 check(f.dwells[:4] == [(0.4, 1000), (0.5, 0), (0.4, 1000), (0.5, 0)],
       "draw --drops: after each drop the pump stops and the nozzle stays still 0.5 s (default --drop-wait)")
 run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.2", "--drop-wait", "1.5")
