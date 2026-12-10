@@ -12,7 +12,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pi"))
 from robot_grbl import (Grbl, GrblError, Robot, RobotConfig, axes_matrix, check_settings,   # noqa: E402
-                        drop_points, load_axes, picture_direction, pulse_commands, save_axes)
+                        drop_points, flow_cap, load_axes, pump_seconds_per_mm, picture_direction, pulse_commands, save_axes)
 from ilc import get_design, CALIBRATION_DOTS                                   # noqa: E402
 
 GOOD = {0: 10, 1: 255, 30: 1000, 31: 0, 32: 1, 100: 160, 101: 160, 110: 6000, 111: 6000}
@@ -351,7 +351,7 @@ check(set(on) == {0.0, 1.0} and abs(on.mean() - 1 / 3) < 0.05 and cmds[0][0] == 
       f"pulse: pump on for 4 mm out of every 12 ({on.mean():.0%} of the path), starting on")
 
 before = nozzle.copy()
-text, msg = run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.4")
+text, msg = run("--no-cap", "--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.4")
 check(msg is None and "20 drops" in text and np.allclose(nozzle, before), "draw --drops: runs and ends where it started")
 f = run.fake
 pumped = [(t, p) for t, p in f.dwells if p > 0]
@@ -359,19 +359,27 @@ check(len(pumped) == 20 and all(t == 0.4 and p == 1000 for t, p in pumped),
       "draw --drops: the pump really runs (full power, 0.4 s) at each of the 20 drops")
 check(all(d[2] == 0 for d in f.drawn), "draw --drops: the pump is never on while the nozzle moves")
 
+text, msg = run("--flow", "0.75", "draw", "star")
+check(msg is None and "S150" in text and {d[2] for d in run.fake.drawn if d[2]} == {150},
+      "draw star: capped at 1/5 of --flow 0.75 (S150 instead of S750)")
+text, msg = run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.4")
+check(msg is None and all(0 < p < 1000 for t, p in run.fake.dwells if t == 0.4), "draw --drops: the cap lowers each drop too")
+text, msg = run("--flow", "0.75", "--star-cap", "0.4", "draw", "star")
+check({d[2] for d in run.fake.drawn if d[2]} == {300}, "--star-cap 0.4: the star pumps at 0.4 x 0.75 (S300)")
+
 # the smiley's eyes: tiny closed loops that come out as one drop each, at the display demo's eye spots
 smiley = get_design("smiley").resampled()
 eyes = smiley[2:]
 check(len(smiley) == 4 and all(np.linalg.norm(e.mean(0) - c) < 0.5 for e, c in zip(eyes, [(-11.3, -9.3), (11.3, -9.3)]))
       and all(np.ptp(e, axis=0).max() < 3 for e in eyes), "smiley: face, mouth and two small eyes above the mouth")
 check([len(drop_points([e], 8)) for e in eyes] == [1, 1], "smiley --drops: one drop per eye")
-text, msg = run("--flow", "1", "draw", "smiley", "--drops", "8", "--drop-time", "0.4")
+text, msg = run("--no-cap", "--flow", "1", "draw", "smiley", "--drops", "8", "--drop-time", "0.4")
 check(msg is None and "31 drops" in text, "draw smiley --drops: face, mouth and both eyes (31 drops)")
 check(f.dwells[:4] == [(0.4, 1000), (0.5, 0), (0.4, 1000), (0.5, 0)],
       "draw --drops: after each drop the pump stops and the nozzle stays still 0.5 s (default --drop-wait)")
-run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.2", "--drop-wait", "1.5")
+run("--no-cap", "--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.2", "--drop-wait", "1.5")
 check(run.fake.dwells[:2] == [(0.2, 1000), (1.5, 0)], "draw --drops: --drop-time and --drop-wait are used")
-run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-wait", "0")
+run("--no-cap", "--flow", "1", "draw", "heart", "--drops", "8", "--drop-wait", "0")
 check(all(p > 0 for t, p in run.fake.dwells[:20]), "draw --drops: --drop-wait 0 doesn't wait")
 text, msg = run("--flow", "1", "draw", "spiral", "--pulse", "4,8")
 f = run.fake
@@ -412,7 +420,7 @@ def _track(self, *a, **k):
 
 FakeGrbl.__init__ = _track
 before = nozzle.copy()
-text, msg = run("--flow", "0.6", "draw", "heart", "--drops", "8", "--prime")
+text, msg = run("--no-cap", "--flow", "0.6", "draw", "heart", "--drops", "8", "--prime")
 FakeGrbl.__init__ = _make
 builtins.input = real_input
 f = run.fake
@@ -429,7 +437,7 @@ f = run.fake
 reach = max(np.hypot(*(d[1])) for d in f.drawn)
 check(msg is None and abs(reach - 40) < 0.5 and "x0.76" in text and np.allclose(nozzle, before),
       f"draw --fit 100: the spiral reaches {reach:.1f} mm, inside a 10 cm waffle, and ends where it started")
-text, msg = run("--flow", "1", "draw", "spiral", "--fit", "100", "--drops", "8")
+text, msg = run("--no-cap", "--flow", "1", "draw", "spiral", "--fit", "100", "--drops", "8")
 check(msg is None and max(np.hypot(*(np.array([float(v) for v in re.findall(r"[XY](-?[\d.]+)", l)])))
                           for l in run.fake.lines if l.startswith("G0")) <= 40.01,
       "draw --fit 100 --drops 8: the drops fit too")
@@ -458,4 +466,14 @@ try:
     check(False, "no Arduino gives a clear message")
 except GrblError as e:
     check("GRBL" in str(e), "no Arduino gives a clear message")
+# Per-design syrup caps: the star pumps at 1/5 of --flow, the others scaled by output vs need.
+cfg = RobotConfig(flow=0.75)
+check(abs(flow_cap(get_design("star"), cfg) - 0.15) < 1e-9, "the star's cap is 1/5 of --flow (0.75 -> 0.15)")
+caps = {n: flow_cap(get_design(n), cfg) for n in ("heart", "spiral", "smiley", "A")}
+check(all(0 < c <= 0.75 for c in caps.values()), f"every cap is above 0 and at most --flow: {caps}")
+check(caps["spiral"] > 0.15 > caps["smiley"], "a smooth design gets a higher cap than the star, a cornery one lower")
+spm = {n: pump_seconds_per_mm(get_design(n).resampled(), cfg) for n in ("star", "spiral", "smiley")}
+check(spm["star"] > spm["spiral"] and spm["smiley"] > spm["star"], f"corners and stroke starts add pump time per mm: {spm}")
+check(abs(flow_cap(get_design("star").scaled(0.6), cfg) - 0.15) < 0.01, "a smaller star keeps about the same cap")
+check(flow_cap(get_design("star"), cfg, star_cap=5) == 0.75, "a cap is never above --flow")
 print("\nAll robot_grbl tests passed.")
