@@ -359,7 +359,7 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
    - [ ] The line is about 5 mm wide with: `--flow ____  --speed ____`. **Use these numbers in every command from here on.**
 
-5. Try the other designs with those settings: `star`, `smiley`, `A`, `spiral`.
+5. Try the other designs with those settings: `star`, `smiley` (face, mouth and two eyes; with `--drops` each eye is one drop), `A`, `spiral`.
 
    ```bash
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw star
