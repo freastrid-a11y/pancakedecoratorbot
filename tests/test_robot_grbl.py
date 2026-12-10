@@ -367,6 +367,16 @@ check(len(smiley) == 4 and all(np.linalg.norm(e.mean(0) - c) < 0.5 for e, c in z
 check([len(drop_points([e], 8)) for e in eyes] == [1, 1], "smiley --drops: one drop per eye")
 text, msg = run("--flow", "1", "draw", "smiley", "--drops", "8", "--drop-time", "0.4")
 check(msg is None and "31 drops" in text, "draw smiley --drops: face, mouth and both eyes (31 drops)")
+
+# simple shapes: one closed line each, sized to fit a 10 cm pancake
+for name, reach in [("square", 32.5), ("circle", 30.0), ("triangle", 33.0)]:
+    d = get_design(name)
+    pts = d.resampled()
+    check(len(pts) == 1 and np.allclose(pts[0][0], pts[0][-1], atol=0.5) and abs(d.reach() - reach) < 0.5
+          and np.allclose(pts[0].mean(0), 0, atol=2),
+          f"{name}: one closed line around the centre, reaching {d.reach():.1f} mm")
+    text, msg = run("--flow", "1", "draw", name)
+    check(msg is None and run.fake.drawn and any(p > 0 for *_, p in run.fake.drawn), f"draw {name}: runs with the pump on")
 check(f.dwells[:4] == [(0.4, 1000), (0.5, 0), (0.4, 1000), (0.5, 0)],
       "draw --drops: after each drop the pump stops and the nozzle stays still 0.5 s (default --drop-wait)")
 run("--flow", "1", "draw", "heart", "--drops", "8", "--drop-time", "0.2", "--drop-wait", "1.5")

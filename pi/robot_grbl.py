@@ -515,7 +515,7 @@ def main():
     s.add_argument("size", type=float, nargs="?", default=60.0)
     s.add_argument("--syrup", action="store_true", help="with the pump on")
     s = sub.add_parser("draw", help="draw a design with the nominal settings, no camera")
-    s.add_argument("design")
+    s.add_argument("design", help="heart, star, spiral, smiley, A, square, circle, triangle, or a design JSON file")
     s.add_argument("--prime", action="store_true",
                    help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s.add_argument("--fit", type=float, metavar="MM",
@@ -536,7 +536,7 @@ def main():
     s.add_argument("--prime", action="store_true",
                    help="first fill the tube: run the pump (full power) until you press Enter, then draw")
     s = sub.add_parser("pancake", help="draw, photograph and learn (ILC); needs the camera server and calibration")
-    s.add_argument("design")
+    s.add_argument("design", help="heart, star, spiral, smiley, A, square, circle, triangle, or a design JSON file")
     s.add_argument("--control", choices=["flow", "speed"], default="flow")
     s.add_argument("--no-learn", action="store_true")
     s.add_argument("--fit", type=float, metavar="MM",

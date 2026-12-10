@@ -20,7 +20,7 @@ Only `numpy` is needed. Reading camera JPEGs on the robot also needs OpenCV or P
 python3 pi/ilc/simulate.py
 ```
 
-This runs every built-in design (heart, star, spiral, smiley, A) for 10 simulated pancakes. It prints the width error for each pancake, then a before → after summary:
+This runs every built-in design (heart, star, spiral, smiley, A, square, circle, triangle) for 10 simulated pancakes. It prints the width error for each pancake, then a before → after summary:
 
 ```
 Before -> after (learning flow): true width error, pancake 1 -> pancake 10

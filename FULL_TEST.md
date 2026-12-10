@@ -359,7 +359,7 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
    - [ ] The line is about 5 mm wide with: `--flow ____  --speed ____`. **Use these numbers in every command from here on.**
 
-5. Try the other designs with those settings: `star`, `smiley` (face, mouth and two eyes; with `--drops` each eye is one drop), `A`, `spiral`.
+5. Try the other designs with those settings: `star`, `smiley` (face, mouth and two eyes; with `--drops` each eye is one drop), `A`, `spiral`, and the simple shapes `square`, `circle` and `triangle`.
 
    ```bash
    python3 pi/robot_grbl.py --flow 0.75 --speed 20 draw star
@@ -367,7 +367,7 @@ Now find the pump setting and speed that give a good line, about **5 mm wide**. 
 
    - [ ] Each design is recognisable and fits on a 12 cm circle.
 
-   **Smaller pancakes:** the heart, star, smiley and A reach about 31–35 mm from the centre, so they fit a 9–10 cm pancake as they are. The spiral reaches 52 mm and needs about 12 cm. `--fit` scales any design to the pancake's diameter in mm (it then reaches 80% of the way to the edge), and works with `--drops` and `--pulse` too:
+   **Smaller pancakes:** the heart, star, smiley, A, square, circle and triangle reach about 30–35 mm from the centre, so they fit a 9–10 cm pancake as they are. The spiral reaches 52 mm and needs about 12 cm. `--fit` scales any design to the pancake's diameter in mm (it then reaches 80% of the way to the edge), and works with `--drops` and `--pulse` too:
 
    ```bash
    python3 pi/robot_grbl.py --flow 1 draw spiral --fit 100 --drops 8
@@ -521,7 +521,7 @@ Each `pancake` run learns from the last one for that design. Most of the improve
    - [ ] The width error goes down over 3–5 pancakes. Single pancakes jump around (warmer syrup, a darker pancake); judge the trend, not one number.
    - [ ] The blob at the end of each stroke gets smaller.
 
-3. Try other designs the same way (`star`, `spiral`, `smiley`, `A`). Each design learns separately.
+3. Try other designs the same way (`star`, `spiral`, `smiley`, `A`, `square`, `circle`, `triangle`). Each design learns separately.
 
 Every photo is kept in `pi/ilc/corrections/photos/`. If the error goes **up** steadily, stop and share the photos and the `status` output: the calibration may be off, or `--flow` is far from right. To start a design over, delete `pi/ilc/corrections/<design>.json`.
 
