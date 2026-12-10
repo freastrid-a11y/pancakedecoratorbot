@@ -121,7 +121,26 @@ def letter_a(width=5.0):
                         Stroke(np.array([(-xb, yb), (xb, yb)], float), width)])
 
 
-BUILTIN = {"heart": heart, "star": star, "spiral": spiral, "smiley": smiley, "A": letter_a}
+# Simple shapes, sized like the star (about 33 mm from the centre at most), so they fit a 9-10 cm pancake.
+# Each is one closed line; y is towards the bottom of the camera picture, so the triangle points up.
+def square(width=5.0):
+    h = 23.0                                    # 46 mm sides, corners 32.5 mm from the centre
+    pts = [(-h, -h), (h, -h), (h, h), (-h, h), (-h, -h)]
+    return Design("square", [Stroke(np.array(pts, float), width)])
+
+
+def circle(width=5.0):
+    return Design("circle", [Stroke(_arc(0, 0, 30.0, -math.pi / 2, 1.5 * math.pi, 160), width)])   # 6 cm across
+
+
+def triangle(width=5.0):
+    r = 33.0                                    # corners 33 mm from the centre: 57 mm sides
+    pts = [(r * math.cos(a), r * math.sin(a)) for a in (-math.pi / 2 + i * 2 * math.pi / 3 for i in range(4))]
+    return Design("triangle", [Stroke(np.array(pts, float), width)])
+
+
+BUILTIN = {"heart": heart, "star": star, "spiral": spiral, "smiley": smiley, "A": letter_a,
+           "square": square, "circle": circle, "triangle": triangle}
 
 
 def get_design(name_or_path, width=5.0):
